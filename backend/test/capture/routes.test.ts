@@ -866,3 +866,51 @@ describe('M1 第二阶段：/api/capture/uploads 与 /api/capture/extract HTTP �
     ]);
   });
 });
+
+it.each([
+  { name: '重试后恢复', recover: true },
+  { name: '两次均无法校验', recover: false }
+])('小票上游记录字段格式不合法时走结构校验重试（$name）', async ({ recover }) => {
+  let attempts = 0;
+  const harness = await setupHarness({
+    provider: {
+      async completeJson() { return JSON.stringify({ records: [] }); },
+      async completeVisionJson() {
+        attempts += 1;
+        if (!recover || attempts === 1) {
+          return JSON.stringify({ readable: true, ocrText: '测试咖啡 实付32.50', records: null });
+        }
+        return JSON.stringify({
+          readable: true,
+          ocrText: '测试咖啡 实付32.50',
+          records: [{
+            amount: 32.5, merchant: '测试咖啡', occurredAt: SENT_AT, direction: 'expense',
+            confidence: 0.95, rawText: '测试咖啡 实付32.50'
+          }]
+        });
+      },
+      async transcribeAudio() { return ''; }
+    }
+  });
+  const file = buildMultipartBody('capture-receipt-schema-boundary', [
+    { name: 'file', filename: 'fixture.png', contentType: 'image/png', bytes: PNG_BYTES }
+  ]);
+  const upload = await harness.app.inject({
+    method: 'POST', url: '/api/capture/uploads',
+    headers: { 'content-type': file.contentType }, payload: file.payload
+  });
+  expect(upload.statusCode).toBe(201);
+  const { sourceRef } = upload.json<{ sourceRef: string }>();
+  const result = await harness.app.inject({
+    method: 'POST', url: '/api/capture/extract',
+    payload: { mode: 'draft', modality: 'image', sourceRef, sentAt: SENT_AT }
+  });
+
+  expect(result.statusCode).toBe(recover ? 200 : 502);
+  expect(attempts).toBe(2);
+  if (recover) {
+    expect(result.json()).toMatchObject({ drafts: [{ amount: 32.5, modality: 'image', sourceRef }] });
+  } else {
+    expect(result.json()).toMatchObject({ error: { code: 'AI_UPSTREAM_ERROR' } });
+  }
+});
