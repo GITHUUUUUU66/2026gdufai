@@ -38,7 +38,7 @@ function originalCategoryName(text: string, subject: string, compactLength: numb
 
 function findNamedCategories(name: string, categories: readonly CategoryItem[]): CategoryItem[] {
   if (!name) return [];
-  const withoutParticle = name.replace(/\s*的$/, '');
+  const withoutParticle = name.replace(/^的/, '').replace(/\s*的$/, '');
   const names = new Set([name, withoutParticle]);
   for (const candidate of names) {
     const exact = categories.filter(category => category.name === candidate);
@@ -64,9 +64,10 @@ export function parseQuestion(question: string, categories: readonly CategoryIte
   if (!found) throw new Error('可以查支出、收入、净收支、笔数或支出最多的类别，请换个问法。');
   const [pattern, metric] = found;
   const name = originalCategoryName(original, subject, subject.replace(pattern, '').length);
+  const categoryName = name.replace(/^的/, '');
   const direction = metric === 'top' ? 'expense' : metric === 'expense' || metric === 'income' ? metric : 'all';
   const matches = findNamedCategories(name, categories);
-  if (name && name !== '的' && !matches.length) throw new Error(`类别列表中没有“${name}”，请核对类别名称。`);
+  if (categoryName && !matches.length) throw new Error(`类别列表中没有“${categoryName}”，请核对类别名称。`);
   const selected = matches.filter(category => direction === 'all' || category.kind === direction);
   if (matches.length && !selected.length) throw new Error('这个类别与所问的收支方向不符，请核对。');
   if (new Set(selected.map(category => category.name)).size > 1) {

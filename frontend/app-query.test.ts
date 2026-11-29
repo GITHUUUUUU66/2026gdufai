@@ -89,6 +89,13 @@ it('精确匹配以“的”结尾的类别，也能识别类别后作为语法�
   expect(parseQuestion('本月旅行的支出多少', categories, '2026-11-28').query.categoryIds).toEqual([94]);
 });
 
+it('时间后的“的”不当作类别名', () => {
+  const parse = (q: string) => parseQuestion(q, MOCK_CATEGORIES, '2026-11-28');
+  expect(parse('本月的餐饮支出多少').query.categoryIds).toEqual([1]);
+  expect(parse('这个月的工资收入多少').query.categoryIds).toEqual([9]);
+  expect(parse('上个月的交通支出多少').query.categoryIds).toEqual([2]);
+});
+
 it('忽略多余空格时遇到多个不同类别，提示按原名输入', () => {
   const categories = [
     { ...MOCK_CATEGORIES[0], name: '出行 费用', id: 95 },
