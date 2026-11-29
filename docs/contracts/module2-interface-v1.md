@@ -559,9 +559,9 @@ POST /api/transactions/tx_xxx/void
   - `mode: "followup"` 的 `patch` 仅包含本轮明确补充或修正的业务字段，**未提及字段省略（不回传）**；模型不得直接覆写 `rawText`，仅允许按规范追加用户补充语义；
   - `sentAt` 必填，为非空 ISO-8601 时间；非法时返回 `422 INVALID_CAPTURE_INPUT`（`field: sentAt`）。
 - **`pendingFeedback` 严格校验（调用 AI 前）**：
-  - 仅接受冻结契约 §1.5 当前活跃登记的反馈码（v1.4 的 18 码 + v1.5 冻结后的 4 码；若 v1.7 冻结/实现时 #23 尚未合入 `main`，则以 `main` 分支当时冻结契约 §1.5 为准）；
-  - 不得以包含已废弃历史兼容码的共享话术表作为现行白名单；
-  - 遇到未知或已废弃反馈码时，必须在调用 AI 前整次拒绝并返回 `422 INVALID_CAPTURE_INPUT`（定位 `field: "pendingFeedback[i].code"`），不得忽略、不得返回部分 `patch`。
+  - 仅接受冻结契约 §1.5 当前登记的反馈码（v1.5 共 22 个，含仅供历史回执解释的 deprecated `REPAYMENT_EXCESS_AS_EXPENSE`；若 v1.7 冻结/实现时 #23 尚未合入 `main`，则以 `main` 分支当时冻结契约 §1.5 为准）；
+  - 不得以包含未登记历史码的共享话术表作为现行白名单；
+  - 遇到未知反馈码时，必须在调用 AI 前整次拒绝并返回 `422 INVALID_CAPTURE_INPUT`（定位 `field: "pendingFeedback[i].code"`），不得忽略、不得返回部分 `patch`。
 
 #### 模式 A：首轮草稿抽取（`mode: "draft"`）
 
