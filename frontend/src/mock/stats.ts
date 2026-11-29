@@ -62,6 +62,7 @@ export function mockGetStats(query: StatsQuery, recentAnchor = DEMO_TODAY): Stat
   const allTransactions = getMockTransactions().filter(
     tx => !query.categoryIds?.length || (tx.category && query.categoryIds.includes(tx.category.id)),
   );
+
   const buckets: StatsBucket[] = [];
   const overallCatMap = new Map<number, TopCategory>();
   let totalExpenseCents = 0;
@@ -82,6 +83,7 @@ export function mockGetStats(query: StatsQuery, recentAnchor = DEMO_TODAY): Stat
       }
       hasRecords = true;
       if ((tx.entryType ?? 'normal') !== 'normal') continue;
+
       bucketCount += 1;
       if (tx.direction === 'expense') bucketExp += tx.amountCents;
       if (tx.direction === 'income') bucketInc += tx.amountCents;
