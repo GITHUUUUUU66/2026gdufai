@@ -1,10 +1,10 @@
 # 模块 2 接口交接文档
 
 > 适用对象：模块 1（语音/文字/图片记账）、模块 3（自然语言查账）、模块 4（预算提醒，同进程）
-> 文档版本：v1.6（账单一览响应新增 `matchedTransactionId`）
-> 冻结依据：contract-change issue #57（v1.6）；#23 为 v1.5；#21 为 v1.4 退款三态基线
+> 文档版本：v1.7（M1 受控上传与草稿抽取）
+> 冻结依据：contract-change issue #24（v1.7）；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
 > 维护人：模块 2 负责人
-> 状态：v1.6 候选，待 #57 关闭后冻结（#60 已关闭）；服务端实现按本文档开发中，联调前以本文档为准
+> 状态：v1.7 已冻结（#24）；服务端实现按本文档开发中，联调前以本文档为准
 
 ---
 
@@ -366,6 +366,10 @@
 | `CATEGORY_KIND_MISMATCH` | 409 | 迁移类别（`reassign`）时，目标类别 `kind` 与账单 `direction` 不一致 |
 | `BUDGET_NOT_FOUND` | 404 | 预算不存在 |
 | `BUDGET_CONFLICT` | 409 | 迁移预算时目标类别同月已有预算，`details` 返回冲突双方预算 id |
+| `INVALID_UPLOAD` | 400 / 413 / 415 | M1 上传空文件或缺少 `file`（400）、超过大小/时长限制（413）、MIME 或文件魔数不匹配（415） |
+| `INVALID_CAPTURE_INPUT` | 422 | M1 抽取入参非法：`pendingFeedback` 未知/废弃码、`mode`/`modality`/`sentAt`/`sourceRef` 非法、文本超过 4000 字符 |
+| `CAPTURE_EMPTY_RECOGNITION` | 422 | 语音转写为空或小票模糊，未识别出任何记账信息 |
+| `AI_UPSTREAM_ERROR` | 502 / 503 | AI 服务未配置（503）、上游超时/HTTP 错误或模型输出多次校验失败（502） |
 | `UNAUTHORIZED` | 401 | 缺少/错误的鉴权头 |
 | `INTERNAL_ERROR` | 500 | 未捕获异常，返回通用错误信息 |
 
@@ -505,6 +509,134 @@ POST /api/transactions/tx_xxx/void
 
 ---
 
+## 2.10 M1 受控上传与草稿抽取（v1.7 新增）
+
+两个接口均挂载在 `/api/capture/*`，沿用 §0.1 的 `APP_AUTH_TOKEN` Bearer 鉴权；不改变 `/api/transactions/import` 的入站与出站契约。`/api/capture/extract` 只产出 `CaptureDraft` 草稿或 `CaptureDraftPatch` 补丁，**严禁写库、严禁调用 `/api/transactions/import`**。
+
+模型与抽取接口不得生成或篡改 `batchId`、`recordId`、`idempotencyKey`、`userId`、`sentAt`、`chatAt`、`originalTransactionId` 等身份与幂等关联字段；所有草稿仍须由用户核对并明确确认后，才由流程端提交导入。
+
+### 2.10.1 受控文件上传：`POST /api/capture/uploads`
+
+- **请求**：`multipart/form-data`，上传单个图片或语音文件（字段名 `file`）。
+- **MIME 与文件魔数双校验**（禁止仅信任 `Content-Type`）：
+  - 图片：`image/jpeg`、`image/png`、`image/webp`，单文件上限 **10 MB**；
+  - 语音：`audio/webm`、`audio/wav`、`audio/mpeg`、`audio/mp4`、`audio/ogg`，单文件上限 **15 MB**（若接入的语音服务商限制更低，例如要求 WAV / Ogg Opus、≤ 8 MiB、≤ 120s，需在抽取前明确校验并按契约错误码返回可恢复错误）。
+- **成功响应（`201 Created`）**：
+
+```jsonc
+{
+  "sourceRef": "uploads/2026/11/550e8400-e29b-41d4-a716-446655440000.jpg",
+  "modality": "image",
+  "mimeType": "image/jpeg",
+  "byteLength": 184320
+}
+```
+
+- **`sourceRef` 约束**：
+  - 必须形如 `uploads/YYYY/MM/<uuid>.<ext>`，`<uuid>` 为小写 8-4-4-4-12 十六进制；落盘目录受服务端 `UPLOAD_DIR` 控制，接口**不返回宿主机绝对路径**；
+  - 禁止绝对路径、`..`、`file://`、`data:`、`http(s)://` 与浏览器裸文件名；
+  - 服务端落盘/读取需校验逐级父目录真实性，禁止符号链接逃逸、多硬链接（`nlink > 1`）与 TOCTOU 替换；
+  - M2 导入接口仅原样透传/保存 `sourceRef` 字符串，不做文件读取。
+- **上传失败错误映射**：
+  - 空文件 / 缺文件字段 → `400 INVALID_UPLOAD`
+  - 超过大小上限 → `413 INVALID_UPLOAD`
+  - MIME 或文件魔数不匹配 → `415 INVALID_UPLOAD`
+
+### 2.10.2 草稿与追问补丁抽取：`POST /api/capture/extract`
+
+- **`mode` 与 `modality` 严格独立、不得混用**：
+  - `mode` 仅表示处理阶段：`draft`（首轮抽取，返回 `drafts[]`）或 `followup`（二阶段追问补充，返回 `patch`）；
+  - **`draft` 校验顶层 `modality`**（必填，仅允许 `text` / `image` / `voice`）；`draft` 模式禁止混传 `pendingFeedback`、`followupText`、`currentDraft`（传入返回 `422 INVALID_CAPTURE_INPUT`）；
+  - **`followup` 校验 `currentDraft.modality` 并沿用 `currentDraft.sourceRef`，不要求传顶层 `modality`**；若调用方额外传入顶层 `modality`，必须与 `currentDraft.modality` 一致，否则返回 `422 INVALID_CAPTURE_INPUT`；
+  - `followup` 模式下用户的补充文字只传在 `followupText`，不得把原图片/语音记录的 `currentDraft.modality` 或 `sourceRef` 改写为 `text`，也不允许由模型生成或替换 `modality` / `sourceRef`。
+- **来源校验**：
+  - `mode: "draft"` 且 `modality` 为 `image` / `voice`（以及对应 `followup` 上下文携带 `sourceRef`）时，`sourceRef` 必须来自 `POST /api/capture/uploads`；
+  - 服务端校验对应常规单链接文件确存在于受控 `UPLOAD_DIR` 内，且其类型与声明 `modality` 一致；拒绝任意路径、URL、本地文件名或 `data:` URI。
+- **字段口径**：
+  - 对齐 M1 `CaptureDraft` 八字段：`amount`、`merchant`、`occurredAt`、`direction`、`confidence`、`rawText`、`modality`、`sourceRef`；
+  - `rawText`（`draft` 文本）与 `followupText`（`followup`）均设单次字符上限 **4000 字符**，超限在调用 AI 前返回 `422 INVALID_CAPTURE_INPUT`；
+  - `amount` 为元（最多两位小数，缺失或模型返回 `0` 规整为 `null`）；`occurredAt` 为带 `+08:00` 的真实日历 ISO-8601 时间或 `null`；`direction` 仅允许 `expense` / `income` / `null`（不确定时为 `null`，禁止模型猜测）；缺失字段不使用 `0`、`""`、`"未知"` 填充；
+  - `mode: "followup"` 的 `patch` 仅包含本轮明确补充或修正的业务字段，**未提及字段省略（不回传）**；模型不得直接覆写 `rawText`，仅允许按规范追加用户补充语义；
+  - `sentAt` 必填，为非空 ISO-8601 时间；非法时返回 `422 INVALID_CAPTURE_INPUT`（`field: sentAt`）。
+- **`pendingFeedback` 严格校验（调用 AI 前）**：
+  - 仅接受冻结契约 §1.5 当前登记的反馈码（v1.5 共 22 个，含仅供历史回执解释的 deprecated `REPAYMENT_EXCESS_AS_EXPENSE`；若 v1.7 冻结/实现时 #23 尚未合入 `main`，则以 `main` 分支当时冻结契约 §1.5 为准）；
+  - 不得以包含未登记历史码的共享话术表作为现行白名单；
+  - 遇到未知反馈码时，必须在调用 AI 前整次拒绝并返回 `422 INVALID_CAPTURE_INPUT`（定位 `field: "pendingFeedback[i].code"`），不得忽略、不得返回部分 `patch`。
+
+#### 模式 A：首轮草稿抽取（`mode: "draft"`）
+
+```jsonc
+// 文字抽取
+{
+  "mode": "draft",
+  "modality": "text",
+  "rawText": "早上瑞幸花了32块5，昨天地铁5元",
+  "sentAt": "2026-11-19T12:00:00+08:00"
+}
+
+// 图片 / 语音抽取（sourceRef 必须来自 POST /api/capture/uploads）
+{
+  "mode": "draft",
+  "modality": "image",
+  "sourceRef": "uploads/2026/11/550e8400-e29b-41d4-a716-446655440000.jpg",
+  "sentAt": "2026-11-19T12:00:00+08:00"
+}
+```
+
+成功响应（`200 OK`）：
+
+```jsonc
+{
+  "drafts": [
+    {
+      "amount": 32.5,
+      "merchant": "瑞幸",
+      "occurredAt": "2026-11-19T12:00:00+08:00",
+      "direction": "expense",
+      "confidence": 0.92,
+      "rawText": "早上瑞幸花了32块5",
+      "modality": "text",
+      "sourceRef": null
+    }
+  ]
+}
+```
+
+#### 模式 B：追问补充抽取（`mode: "followup"`）
+
+```jsonc
+{
+  "mode": "followup",
+  "currentDraft": {
+    "amount": null,
+    "merchant": "瑞幸",
+    "occurredAt": "2026-11-19T09:00:00+08:00",
+    "direction": "expense",
+    "confidence": 0.85,
+    "rawText": "早上在瑞幸喝了杯咖啡",
+    "modality": "text",
+    "sourceRef": null
+  },
+  "followupText": "花了32块5",
+  "pendingFeedback": [
+    { "field": "amount", "code": "MISSING_AMOUNT", "severity": "blocking" }
+  ],
+  "sentAt": "2026-11-19T12:05:00+08:00"
+}
+```
+
+成功响应（`200 OK`）：
+
+```jsonc
+{
+  "patch": {
+    "amount": 32.5
+  }
+}
+```
+
+---
+
 ## 3. 数据字典（预设分类，ID 固定）
 
 ### 支出（kind = expense）
@@ -582,7 +714,7 @@ POST /api/transactions/tx_xxx/void
 
 ## 5. 变更与沟通约定
 
-1. 本文档对应 `contract v1.x`（当前 **v1.6**），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
+1. 本文档对应 `contract v1.x`（当前 **v1.7**），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
    - v1.2：`DUPLICATE_RECORD` 严重度由 `blocking` 改为 `warning`，与 §1.4「按成功处理」一致；
    - v1.2：`FUTURE_TIME` 增加 5 分钟时钟容差，把「未来」的判定边界写死；
    - v1.2：`occurredAt` 要求真实日历日期，拒绝 `2026-02-31` 这类 V8 会静默滚动的输入；
@@ -590,6 +722,7 @@ POST /api/transactions/tx_xxx/void
    - v1.4：退款/还款按金额三态——等额作废原单，少于原单调整原单金额，超出部分记收入（退款）/支出（还款）；新增 `ORIGINAL_AMOUNT_ADJUSTED`、`REFUND_EXCESS_AS_INCOME`、`REPAYMENT_EXCESS_AS_EXPENSE` 三个反馈码。
    - v1.5：新增预设类别 13「贷款利息」（自定义从 14 起）、入站 `repaymentPart` / `principalCents` / `interestCents`、`settled_at` 结清标记；贷款还款改为保留原单并标记结清（2C），显式原单匹配取消 30 天上限（1D）；新增 `ORIGINAL_TRANSACTION_AGED`、`PARTIAL_REPAYMENT_RECORDED`、`AMBIGUOUS_LOAN_PAYMENT`、`ORIGINAL_ALREADY_SETTLED`；明确现金流口径；升级迁移会把任意 id 的同名自定义「贷款利息」重命名为「贷款利息(旧N)」，并同步迁移其账单、预算与学习规则引用。
    - v1.6：账单一览响应新增 `matchedTransactionId`；退款/还款中性记录返回匹配原单 id，超额退款/还款派生的普通收支记录保留原单 id（#57/#60）。
+   - v1.7：新增 §2.10 M1 受控上传（`POST /api/capture/uploads`）与草稿/追问补丁抽取（`POST /api/capture/extract`）；§2.6 新增 `INVALID_UPLOAD`、`INVALID_CAPTURE_INPUT`、`CAPTURE_EMPTY_RECOGNITION`、`AI_UPSTREAM_ERROR` 四个错误码（#24）。
 2. 模块 2 的实现在 `backend/` 下，接口以本文档为准；代码合并后如有差异，以代码为准并同步更新本文档。
 3. 模块 1 / 3 需要新增字段或接口（比如「按商户统计」），先在群里提，确认后由模块 2 加，**不要各自约定后直接改**。
 4. 联调问题优先带三样东西：`batchId` / `recordId` / 接口返回原文，方便直接查 `intake_log`。
