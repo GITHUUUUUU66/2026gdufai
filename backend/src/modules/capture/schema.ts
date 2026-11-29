@@ -100,7 +100,10 @@ export function parseExtractedReceipt(rawJson: string, sourceRef: string): Parse
         : '小票图像模糊或未识别到有效消费凭据，请重新拍摄或改用文字输入。';
     return { readable: false, reason };
   }
-  if (!Array.isArray(parsed.records) || parsed.records.length === 0) {
+  if (!Array.isArray(parsed.records)) {
+    throw new Error('视觉模型输出缺少有效的 records 数组。');
+  }
+  if (parsed.records.length === 0) {
     return {
       readable: false,
       reason: '未能从小票中识别出任何记账记录，请补充文字说明或重拍。'
