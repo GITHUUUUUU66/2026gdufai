@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { MOCK_TRANSACTIONS } from './src/mock/data';
+import { mockGetStats } from './src/mock/stats';
 import { storeTransactions } from './src/mock/store';
 import { allNodes, dispatch, findNode, mountCaptureApp, visibleText, type TestNode } from './test-support/app-renderer';
 
@@ -49,6 +50,16 @@ it.each(['空账本', '只有中性退款'])('%s时首页默认收起，点开�
   } finally {
     app.unmount();
   }
+});
+
+it('相反方向的筛选不把中性记录算作有记录', () => {
+  storeTransactions.push({
+    ...MOCK_TRANSACTIONS[0]!, entryType: 'refund', direction: 'income',
+    occurredDate: '2026-11-14', occurredAt: '2026-11-14T09:00:00+08:00',
+  });
+  const query = { dimension: 'day' as const, date: '2026-11-14' };
+  expect(mockGetStats({ ...query, direction: 'income' }).meta.isEmpty).toBe(false);
+  expect(mockGetStats({ ...query, direction: 'expense' }).meta.isEmpty).toBe(true);
 });
 
 it('确认入账才刷新，同一天多笔仍算一天，补记点亮实际发生日', async () => {

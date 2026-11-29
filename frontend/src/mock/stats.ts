@@ -59,7 +59,9 @@ export function mockGetStats(query: StatsQuery, recentAnchor = DEMO_TODAY): Stat
       ? recent7Keys(recentAnchor)
       : [query.month ?? query.date ?? query.year ?? DEMO_TODAY.slice(0, 7)];
 
-  const allTransactions = getMockTransactions();
+  const allTransactions = getMockTransactions().filter(
+    tx => !query.categoryIds?.length || (tx.category && query.categoryIds.includes(tx.category.id)),
+  );
   const buckets: StatsBucket[] = [];
   const overallCatMap = new Map<number, TopCategory>();
   let totalExpenseCents = 0;
@@ -75,7 +77,7 @@ export function mockGetStats(query: StatsQuery, recentAnchor = DEMO_TODAY): Stat
 
     for (const tx of allTransactions) {
       const txKey = query.dimension === 'recent7' ? toDateKey(tx.occurredAt) : tx.occurredAt.slice(0, period.length);
-      if (txKey !== period || tx.status !== 'confirmed') {
+      if (txKey !== period || tx.status !== 'confirmed' || (direction !== 'all' && tx.direction !== direction)) {
         continue;
       }
       hasRecords = true;
