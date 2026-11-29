@@ -126,3 +126,15 @@ it('仅有退款时有记录、收支为零；相反方向的筛选结果为空'
   expect(income.summary).toMatchObject({count: 0, expenseCents: 0, incomeCents: 0});
   expect(mockGetStats({ ...query, direction: 'expense' }).meta.isEmpty).toBe(true);
 });
+
+it('categoryIds 过滤后 summary 与 isEmpty 只反映所选类别', () => {
+  const sample = getMockTransactions().find(
+    tx => tx.status === 'confirmed' && tx.category && (tx.entryType ?? 'normal') === 'normal',
+  )!;
+  const categoryId = sample.category!.id;
+  const query = { dimension: 'month' as const, month: sample.occurredAt.slice(0, 7), direction: sample.direction };
+  const filtered = mockGetStats({ ...query, categoryIds: [categoryId] });
+  expect(filtered.summary.count).toBeGreaterThan(0);
+  expect(filtered.buckets.every(bucket => bucket.categories.every(category => category.categoryId === categoryId))).toBe(true);
+  expect(mockGetStats({ ...query, categoryIds: [999999] }).meta.isEmpty).toBe(true);
+});

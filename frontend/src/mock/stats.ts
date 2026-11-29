@@ -59,7 +59,9 @@ export function mockGetStats(query: StatsQuery): StatsResponse {
       ? recent7Keys(DEMO_TODAY)
       : [query.month ?? query.date ?? query.year ?? DEMO_TODAY.slice(0, 7)];
 
-  const allTransactions = getMockTransactions();
+  const allTransactions = getMockTransactions().filter(
+    tx => !query.categoryIds?.length || (tx.category && query.categoryIds.includes(tx.category.id)),
+  );
   const buckets: StatsBucket[] = [];
   const overallCatMap = new Map<number, TopCategory>();
   let totalExpenseCents = 0;
