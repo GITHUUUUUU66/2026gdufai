@@ -1,10 +1,10 @@
 # 模块 2 接口交接文档
 
 > 适用对象：模块 1（语音/文字/图片记账）、模块 3（自然语言查账）、模块 4（预算提醒，同进程）
-> 文档版本：v1.5（贷款利息类别 13、`settled_at` 结清标记、`repaymentPart` 入站字段、贷款还款口径 1D/2C）
-> 冻结依据：contract-change issue #23（v1.5）；#21 为 v1.4 退款三态基线
+> 文档版本：v1.6（账单一览响应新增 `matchedTransactionId`）
+> 冻结依据：contract-change issue #57（v1.6）；#23 为 v1.5；#21 为 v1.4 退款三态基线
 > 维护人：模块 2 负责人
-> 状态：接口定义已冻结；服务端实现按本文档开发中，联调前以本文档为准
+> 状态：v1.6 候选，待 #57 关闭后冻结（#60 已关闭）；服务端实现按本文档开发中，联调前以本文档为准
 
 ---
 
@@ -139,7 +139,7 @@
 }
 ```
 
-`matchedTransactionId`：匹配到的原账单 id；未匹配或普通记账为 `null`。
+`matchedTransactionId`：退款/还款匹配到的原账单 id；未匹配或普通手工记账为 `null`；超额退款/还款派生的普通收支记录保留原单 id。
 
 `interestTransactionId`：本次还款产生的利息记录 id；无利息为 `null`。
 
@@ -311,7 +311,7 @@
       "direction": "expense",
       "category": { "id": 1, "name": "餐饮", "color": "#F97316", "icon": "🍜" },
       "sourceModality": "image", "sourceRef": "uploads/2026/11/r.jpg",
-      "entryType": "normal", "settledAt": null,
+      "entryType": "normal", "settledAt": null, "matchedTransactionId": null,
       "categoryConfidence": 0.92, "status": "confirmed", "anomalyFlag": false }
   ],
   "page": { "limit": 20, "hasMore": true, "nextCursor": "eyJkIjoiMjAyNi0xMS0xNCIsImlkIjoidHhfLi4uIn0" },
@@ -321,6 +321,7 @@
 
 - `summary` 是**整个筛选集**的合计，不是本页；
 - `summary` **恒只统计 `entry_type='normal'` 且满足 `entryType` 筛选**的记录，中性记录只出现在 `items` 中；因此 `entryType=all` 或 `entryType=refund` 时，`summary.count` 可能与 `items` 条数不一致，金额字段也不含中性记录。
+- `matchedTransactionId`（v1.6 新增）：退款/还款记录（`entryType` 为 `refund`/`repayment`）匹配到的原账单 id，与 §1.4 入站回执的 `matchedTransactionId` 语义一致；派生的普通收支记录（如超额退款收入）如果已关联原单，同样返回该 id。没有关联时返回 `null`。
 - 游标分页：把 `nextCursor` 原样回传，不要自己拼 `offset`。
 
 ### 2.4 类别字典 `GET /api/categories`
@@ -581,13 +582,14 @@ POST /api/transactions/tx_xxx/void
 
 ## 5. 变更与沟通约定
 
-1. 本文档对应 `contract v1.x`（当前 **v1.5**），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
+1. 本文档对应 `contract v1.x`（当前 **v1.6**），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
    - v1.2：`DUPLICATE_RECORD` 严重度由 `blocking` 改为 `warning`，与 §1.4「按成功处理」一致；
    - v1.2：`FUTURE_TIME` 增加 5 分钟时钟容差，把「未来」的判定边界写死；
    - v1.2：`occurredAt` 要求真实日历日期，拒绝 `2026-02-31` 这类 V8 会静默滚动的输入；
    - v1.3：退款/还款改为中性记录（`entry_type`），保留但不计入收支；移除 `REFUND_NOT_SUPPORTED`，新增 5 个反馈码；`summary` 恒只统计 normal，`meta.isEmpty` 依据区间是否有任何记录；
    - v1.4：退款/还款按金额三态——等额作废原单，少于原单调整原单金额，超出部分记收入（退款）/支出（还款）；新增 `ORIGINAL_AMOUNT_ADJUSTED`、`REFUND_EXCESS_AS_INCOME`、`REPAYMENT_EXCESS_AS_EXPENSE` 三个反馈码。
    - v1.5：新增预设类别 13「贷款利息」（自定义从 14 起）、入站 `repaymentPart` / `principalCents` / `interestCents`、`settled_at` 结清标记；贷款还款改为保留原单并标记结清（2C），显式原单匹配取消 30 天上限（1D）；新增 `ORIGINAL_TRANSACTION_AGED`、`PARTIAL_REPAYMENT_RECORDED`、`AMBIGUOUS_LOAN_PAYMENT`、`ORIGINAL_ALREADY_SETTLED`；明确现金流口径；升级迁移会把任意 id 的同名自定义「贷款利息」重命名为「贷款利息(旧N)」，并同步迁移其账单、预算与学习规则引用。
+   - v1.6：账单一览响应新增 `matchedTransactionId`；退款/还款中性记录返回匹配原单 id，超额退款/还款派生的普通收支记录保留原单 id（#57/#60）。
 2. 模块 2 的实现在 `backend/` 下，接口以本文档为准；代码合并后如有差异，以代码为准并同步更新本文档。
 3. 模块 1 / 3 需要新增字段或接口（比如「按商户统计」），先在群里提，确认后由模块 2 加，**不要各自约定后直接改**。
 4. 联调问题优先带三样东西：`batchId` / `recordId` / 接口返回原文，方便直接查 `intake_log`。

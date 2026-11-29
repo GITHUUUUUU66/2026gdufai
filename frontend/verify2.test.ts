@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { mockImportBatch } from './src/mock/import';
 import { mockGetStats } from './src/mock/stats';
-import { mockListTransactions, mockGetBudgets, mockGetCategories } from './src/mock/db';
+import { getMockTransactions, mockListTransactions, mockGetBudgets, mockGetCategories } from './src/mock/db';
 import type { ImportRecord, FeedbackCode } from './src/types/contract';
 import { contractFeedbackCodes } from './test-support/feedback-contract';
 
@@ -85,12 +85,56 @@ describe('N5-N8', () => {
       console.log('N5 轮', i, r.status, JSON.stringify(r.feedback.map(f => f.code)));
     }
   });
-  it('N5 退款分支', async () => {
+  it('N5 退款分支首轮追问新码', async () => {
     const r = (await mockImportBatch(batch('r1', 'k-refund', { rawText: '退款 30 元' }))).results[0];
     console.log('N5 退款=', r.status, JSON.stringify(r.feedback));
+    expect(r.status).toBe('pending_followup');
+    expect(r.feedback[0].code).toBe('MISSING_ORIGINAL_TRANSACTION');
+    expect(r.feedback[0].field).toBe('originalTransactionId');
   });
   it('N8 收入类别推断（工资）', async () => {
     const r = (await mockImportBatch(batch('i1', 'k-income', { direction: 'income' }))).results[0];
     console.log('N8 收入类别=', JSON.stringify(r.category));
   });
+});
+
+it.each(['refund', 'repayment'] as const)('中性筛选 %s 的汇总为零', entryType => {
+  expect(mockListTransactions({entryType}).summary).toEqual({count: 0, expenseCents: 0, incomeCents: 0});
+});
+
+it('已结清原单退款持续追问直至拒绝，原单及条数不变', async () => {
+  const rows = getMockTransactions();
+  const original = rows.find(x => x.status === 'confirmed' && (x.entryType ?? 'normal') === 'normal')!;
+  const previous = original.settledAt;
+  original.settledAt = original.occurredAt;
+  const before = { ...original };
+  const count = rows.length;
+  try {
+    for (const status of ['pending_followup', 'pending_followup', 'rejected']) {
+      const result = await mockImportBatch(batch('settled', 'settled-key', { rawText: '退款 30 元', originalTransactionId: original.id }));
+      expect(result.results[0]).toMatchObject({ status, transactionId: null, feedback: [{code: 'ORIGINAL_ALREADY_SETTLED'}] });
+    }
+    expect(original).toEqual(before);
+    expect(rows).toHaveLength(count);
+  } finally { original.settledAt = previous; }
+});
+
+it('仅有退款时有记录、收支为零；相反方向的筛选结果为空', () => {
+  const query = { dimension: 'day' as const, date: '2026-11-14' };
+  const income = mockGetStats({ ...query, direction: 'income' });
+  expect(income.meta.isEmpty).toBe(false);
+  expect(income.summary).toMatchObject({count: 0, expenseCents: 0, incomeCents: 0});
+  expect(mockGetStats({ ...query, direction: 'expense' }).meta.isEmpty).toBe(true);
+});
+
+it('categoryIds 过滤后 summary 与 isEmpty 只反映所选类别', () => {
+  const sample = getMockTransactions().find(
+    tx => tx.status === 'confirmed' && tx.category && (tx.entryType ?? 'normal') === 'normal',
+  )!;
+  const categoryId = sample.category!.id;
+  const query = { dimension: 'month' as const, month: sample.occurredAt.slice(0, 7), direction: sample.direction };
+  const filtered = mockGetStats({ ...query, categoryIds: [categoryId] });
+  expect(filtered.summary.count).toBeGreaterThan(0);
+  expect(filtered.buckets.every(bucket => bucket.categories.every(category => category.categoryId === categoryId))).toBe(true);
+  expect(mockGetStats({ ...query, categoryIds: [999999] }).meta.isEmpty).toBe(true);
 });
