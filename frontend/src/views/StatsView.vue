@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QueryPanel from '../components/QueryPanel.vue';
 import { computed, onMounted, ref } from 'vue';
 import { getStats } from '../api/index';
 import type { StatsDimension, StatsResponse } from '../types/contract';
@@ -11,6 +12,7 @@ const data = ref<StatsResponse | null>(null);
 const netCents = ref(0);
 const loading = ref(false);
 const error = ref<string | null>(null);
+let latestRequestId = 0;
 
 const maxBucketCents = computed(() => {
   if (!data.value) return 1;
@@ -22,19 +24,23 @@ const maxBucketCents = computed(() => {
 });
 
 async function loadStats(): Promise<void> {
+  const requestId = ++latestRequestId;
+  const requestedDimension = dimension.value;
   loading.value = true;
   error.value = null;
   try {
     const [expenseData, allData] = await Promise.all([
-      getStats({ dimension: dimension.value, direction: 'expense' }),
-      getStats({ dimension: dimension.value, direction: 'all' })
+      getStats({ dimension: requestedDimension, direction: 'expense' }),
+      getStats({ dimension: requestedDimension, direction: 'all' })
     ]);
+    if (requestId !== latestRequestId) return;
     data.value = expenseData;
     netCents.value = allData.summary.netCents;
   } catch (err: unknown) {
+    if (requestId !== latestRequestId) return;
     error.value = err instanceof Error ? err.message : '加载统计数据失败';
   } finally {
-    loading.value = false;
+    if (requestId === latestRequestId) loading.value = false;
   }
 }
 
@@ -58,6 +64,7 @@ onMounted(() => {
       </div>
     </div>
 
+    <QueryPanel />
     <LoadingSkeleton v-if="loading" :rows="3" />
     <div v-else-if="error" class="alert-error" role="alert">
       <span>{{ error }}</span>

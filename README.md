@@ -12,9 +12,9 @@
 | # | 功能 | 模块 | 状态 | 验证方式 |
 |---|---|---|---|---|
 | MVP-1 | 自然语言 / 语音记账 + 小票截图 OCR，识别结果可确认修正 | M1 | 开发中（后端识别抽取核心已就绪，待接上传/抽取路由与前端联调） | 单元测试 stub；端到端人工验证待补 |
-| MVP-2 | 消费自动分类，按类别 / 时间维度统计 | M2 | 待补 | 待补 |
-| MVP-3 | 自然语言查账（真实解析时间范围与类别） | M3 | 待补 | 待补 |
-| MVP-4 | 月度预算设定与超支提醒 | M4 | 待补 | 待补 |
+| MVP-2 | 消费自动分类，按类别 / 时间维度统计 | M2 | 已实现分类入库、统计与中性记录处理 | backend test/m2；frontend/verify2.test.ts |
+| MVP-3 | 自然语言查账（真实解析时间范围与类别） | M3 | 统计页支持常见中文问句，含月份与类别 | 在统计页输入「上个月吃饭花了多少」；自动回归见 frontend/app-query.test.ts |
+| MVP-4 | 月度预算设定与超支提醒 | M4 | 已实现预算 CRUD、超支提醒与重算 | backend test/m4；frontend/app-budget.test.ts |
 | 扩展 | 多轮追问、可视化报表、游戏化、异常消费审计 | — | 待补 | 待补 |
 
 ## 技术栈与架构
@@ -47,6 +47,7 @@ docker compose up --build
 `assets/` 中符合 Vite 默认八位 hash 命名的资源使用一年 immutable 缓存；所有 HTML（含 Vue 页面回退）及未版本化文件使用 `no-cache`，浏览器通过 ETag 重新验证。
 镜像中的前端固定使用真实 API（`VITE_USE_MOCK=false`）。采集页支持手动填写/核对草稿并明确确认后提交 M2；图片/语音识别仍待接入，保留附件入口与提示。容器启动检查和记账流程回归分别验证。
 数据库与上传目录在容器内固定为 `/app/data/app.db`、`/app/uploads`；`docker compose down` 保留数据，`down --volumes` 会删除数据。
+部署与本地运行时，`UPLOAD_DIR` 应指向真实受控目录（勿经由不可控符号链接）；受控读写在 Linux 下通过 `O_NOFOLLOW`、`fstat` 与逐级 `realpath` 拦截符号链接与 TOCTOU，Windows 下 `O_NOFOLLOW` 回退并由逐级 `lstat` + `realpath` 校验兜底。
 
 ### 用户与鉴权变量（契约 v1.2）
 

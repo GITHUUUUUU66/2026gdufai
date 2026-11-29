@@ -41,6 +41,7 @@ export async function getStats(query: StatsQuery): Promise<StatsResponse> {
   }
   const params = new URLSearchParams();
   params.set('dimension', query.dimension);
+  if (query.categoryIds?.length) params.set('categoryIds', query.categoryIds.join(','));
   if (query.direction) {
     params.set('direction', query.direction);
   }
@@ -55,6 +56,12 @@ export async function getStats(query: StatsQuery): Promise<StatsResponse> {
     }
   }
   return request<StatsResponse>(`/api/stats?${params.toString()}`);
+}
+
+/** 首页记账树按发生日使用最近七天的有效账单统计。 */
+export function getRecordingWeek(): Promise<StatsResponse> {
+  const query = { dimension: 'recent7', direction: 'all' } as const;
+  return isMockEnabled() ? Promise.resolve(mockGetStats(query, nowIso().slice(0, 10))) : getStats(query);
 }
 
 /**
@@ -74,6 +81,7 @@ export async function listTransactions(query: TransactionQuery = {}): Promise<Tr
   if (query.direction) params.set('direction', query.direction);
   if (query.from) params.set('from', query.from);
   if (query.to) params.set('to', query.to);
+  if (query.entryType) params.set('entryType', query.entryType);
   const qs = params.toString();
   return request<TransactionListResponse>(qs ? `/api/transactions?${qs}` : '/api/transactions');
 }
