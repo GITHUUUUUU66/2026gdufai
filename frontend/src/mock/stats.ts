@@ -52,11 +52,11 @@ function buildBucketCategories(bucketTxs: TransactionItem[], totalDirCents: numb
  * 模拟按维度聚合统计，对齐契约 range/summary/buckets/meta 全部字段。
  * @param query 统计请求参数
  */
-export function mockGetStats(query: StatsQuery): StatsResponse {
+export function mockGetStats(query: StatsQuery, recentAnchor = DEMO_TODAY): StatsResponse {
   const direction = query.direction ?? 'expense';
   const keys =
     query.dimension === 'recent7'
-      ? recent7Keys(DEMO_TODAY)
+      ? recent7Keys(recentAnchor)
       : [query.month ?? query.date ?? query.year ?? DEMO_TODAY.slice(0, 7)];
 
   const allTransactions = getMockTransactions().filter(
@@ -82,7 +82,8 @@ export function mockGetStats(query: StatsQuery): StatsResponse {
         continue;
       }
       hasRecords = true;
-      if ('entryType' in tx && tx.entryType && tx.entryType !== 'normal') continue;
+      if ((tx.entryType ?? 'normal') !== 'normal') continue;
+
       bucketCount += 1;
       if (tx.direction === 'expense') bucketExp += tx.amountCents;
       if (tx.direction === 'income') bucketInc += tx.amountCents;
