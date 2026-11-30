@@ -11,7 +11,7 @@
 
 | # | 功能 | 模块 | 状态 | 验证方式 |
 |---|---|---|---|---|
-| MVP-1 | 自然语言 / 语音记账 + 小票截图 OCR，识别结果可确认修正 | M1 | 开发中（后端识别抽取核心已就绪，待接上传/抽取路由与前端联调） | 单元测试 stub；端到端人工验证待补 |
+| MVP-1 | 自然语言 / 语音记账 + 小票截图 OCR，识别结果可确认修正 | M1 | 已实现（上传/抽取路由、文字/语音/图片识别、追问与确认入库已合入） | 单元测试 stub + 路由级虚构素材验证；真实 AI 语音与完整追问链路人工验收待补 |
 | MVP-2 | 消费自动分类，按类别 / 时间维度统计 | M2 | 已实现分类入库、统计与中性记录处理 | backend test/m2；frontend/verify2.test.ts |
 | MVP-3 | 自然语言查账（真实解析时间范围与类别） | M3 | 统计页支持常见中文问句，含月份与类别 | 在统计页输入「上个月吃饭花了多少」；自动回归见 frontend/app-query.test.ts |
 | MVP-4 | 月度预算设定与超支提醒 | M4 | 已实现预算 CRUD、超支提醒与重算 | backend test/m4；frontend/app-budget.test.ts |
@@ -45,7 +45,7 @@ docker compose up --build
 镜像以非 root 用户运行，由 Fastify 在同一端口托管 Vue 构建产物和 API。
 构建和运行固定使用 `node:22.23.5-bookworm-slim` 及 Dockerfile 中的 digest，CI 使用 `.node-version` 中的同一版本；升级时同步更新这两处并重新验证。该标签已对照 [Docker 官方镜像清单](https://github.com/docker-library/official-images/blob/master/library/node) 和 registry manifest 核实。
 `assets/` 中符合 Vite 默认八位 hash 命名的资源使用一年 immutable 缓存；所有 HTML（含 Vue 页面回退）及未版本化文件使用 `no-cache`，浏览器通过 ETag 重新验证。
-镜像中的前端固定使用真实 API（`VITE_USE_MOCK=false`）。采集页支持手动填写/核对草稿并明确确认后提交 M2；图片/语音识别仍待接入，保留附件入口与提示。容器启动检查和记账流程回归分别验证。
+镜像中的前端固定使用真实 API（`VITE_USE_MOCK=false`）。采集页已接入文字、图片、语音上传与识别，支持追问补全和明确确认后提交 M2；真实识别需在 `.env` 配置可用的 AI 密钥。容器启动检查和记账流程回归分别验证。
 数据库与上传目录在容器内固定为 `/app/data/app.db`、`/app/uploads`；`docker compose down` 保留数据，`down --volumes` 会删除数据。
 部署与本地运行时，`UPLOAD_DIR` 应指向真实受控目录（勿经由不可控符号链接）；受控读写在 Linux 下通过 `O_NOFOLLOW`、`fstat` 与逐级 `realpath` 拦截符号链接与 TOCTOU，Windows 下 `O_NOFOLLOW` 回退并由逐级 `lstat` + `realpath` 校验兜底。
 
@@ -116,7 +116,7 @@ pnpm dev                    # 后端
 
 ### CI/CD
 
-[GitHub Actions](https://github.com/Tarnishedtaffy/2026gdufai/actions/workflows/ci.yml) 对面向 `main` 的 PR 和 `main` 提交执行：
+[GitHub Actions](https://github.com/Tarnishedtaffy/2026gdufai/actions/workflows/ci.yml) 对所有 PR（含 base 为功能分支的 stacked PR）和 `main` 提交执行：
 
 - 冻结锁文件安装、前后端类型检查、已声明的 lint（当前为 backend）、全部 Vitest 测试及前端构建；前端构建产物保存 7 天。
 - Docker 构建与启动，验证首页、Vue 路由、API 404、SQLite 迁移/预设类别、非 root 运行，以及重建容器后数据库和上传卷的持久化。
@@ -124,7 +124,7 @@ pnpm dev                    # 后端
 
 发布使用该仓库的 `GITHUB_TOKEN`，只给发布 job `packages: write`；不需要新增 PAT 或 AI 密钥。
 首次发布需仓库允许 Actions 写入 Packages；若同名包已存在，需为本仓库授予该包的 Actions 访问权限。包的可见性由负责人在 GHCR 设置，私有包拉取需先登录。
-建议 reviewer 将 `install / typecheck / lint / test / build` 和 `Docker build / smoke` 设为 main 的必需检查；工作流本身不修改仓库保护规则。
+建议 reviewer 将 `install / typecheck / lint / test / build` 和 `Docker build / smoke` 设为 main 的必需检查；工作流本身不修改仓库保护规则。required checks 只作用于目标为 `main` 的 PR，stacked PR 合入功能分支前仍需人工确认 `gh pr checks <n>` 非空且全绿。
 本仓库使用私有仓库 Fork + PR 协作，管理员还需在 Settings → Actions → General 中允许 `Run workflows from fork pull requests`；无需开启向 fork 发送 secrets 或写权限。设置说明见 [GitHub 官方文档](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#enabling-workflows-for-forks-of-private-repositories)。
 
 发布完成后，在 `.env` 中设置 `IMAGE_NAME=ghcr.io/tarnishedtaffy/2026gdufai:sha-<完整提交 SHA>`，执行：

@@ -191,3 +191,19 @@
 - **人工审核**：待审核
 - **遗留问题**：采集页「退款/还款原账单选择入口」（#18 第 4 项可选项）未实现，依赖 M1 的 `originalTransactionId` 交接；#18 其余项（反馈码集中、entryType 类型）已在前序会话完成
 
+### LOG-Tarnishedtaffy-20261130-01
+
+- **时间**：2026-11-30 20:35（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：CI + docs / `fix/remaining-issues` / 待建
+- **任务**：修复 #73（stacked PR 不触发 CI），同步 M1 已完成能力在 README / PROBLEMS 中的过期描述，并核对 #6 / #7 的关闭条件
+- **关键提示词**：「先帮我 review 一下 issue #73」「现在看一遍目前剩下的三个issue能不能修完 修前先读一遍协议和仓库大致内容 然后开始修剩下三个issue」
+- **代理做了什么**：
+  - `.github/workflows/ci.yml`：删除 `pull_request.branches: [main]`，PR 事件不再按 base 分支过滤，base 为功能分支的 stacked PR 也会运行 `verify` 与 `container`；`push main`、`workflow_dispatch` 与 `publish` 条件不变
+  - `README.md`：MVP-1 状态改为已实现；验证方式改为 stub + 路由级虚构素材，注明真实 AI 语音与完整追问链路待补；Docker 段改为采集页已接入文字/图片/语音上传、识别、追问与确认；CI 段改为所有 PR 触发，并注明 required checks 只覆盖目标 `main` 的 PR
+  - `docs/PROBLEMS_AND_GAPS.md`：第 2 节 M1 行由「路由待合入」更新为「代码已合入，真实语音/追问验收待补」
+- **决策**：#73 采用删除 base 过滤的最小改法，不使用 `pull_request_target`；#6 / #7 不在缺少真实 AI 密钥与语音素材时勾选或关闭，避免把 stub 或路由级测试冒充真实 OCR/ASR 验收；文档只写已有证据（图片 OCR 已有一次真实入库，语音 ASR 未验证）
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 全绿；backend 364 项、frontend 116 项测试通过；workflow YAML 解析结果为 `pull_request: null`
+- **人工审核**：待审核
+- **遗留问题**：#73 需合入后用 base 为功能分支的测试 PR 确认检查出现再关闭；#6 / #7 需 M1 负责人在有效密钥环境完成语音与追问的端到端验收
+
