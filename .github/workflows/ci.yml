@@ -1,8 +1,8 @@
 name: CI
 
 on:
+  # 不在 base 分支上过滤：stacked PR（base 为功能分支）同样需要验证。
   pull_request:
-    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
