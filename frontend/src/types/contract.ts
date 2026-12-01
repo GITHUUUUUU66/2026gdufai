@@ -245,6 +245,7 @@ export interface ApiErrorBody {
 
 export interface StatsQuery {
   categoryIds?: number[];
+  breakdownBy?: 'category';
   dimension: StatsDimension;
   direction?: StatsDirection;
   date?: string;

@@ -1,9 +1,12 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../../src/app.ts';
 import type { AppConfig } from '../../src/config/index.ts';
 import { openDatabase } from '../../src/db/client.ts';
 import { seedCategories } from '../../src/db/seed/categories.ts';
 import { todayShanghai } from '../../src/shared/time.ts';
+
+vi.useFakeTimers({ toFake: ['Date'] });
+vi.setSystemTime(new Date('2026-11-20T12:00:00+08:00'));
 
 const config: AppConfig = {
   port: 0,
@@ -62,6 +65,7 @@ insertTransaction({ direction: 'expense', amountCents: 1000, occurredDate: '2026
 insertTransaction({ direction: 'expense', amountCents: 500, occurredDate: todayShanghai(), categoryId: 3 });
 
 afterAll(async () => {
+  vi.useRealTimers();
   await app.close();
   db.close();
 });

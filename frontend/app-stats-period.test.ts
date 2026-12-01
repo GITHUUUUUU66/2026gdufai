@@ -42,3 +42,22 @@ it.each(['success', 'error'] as const)('切换周期后，忽略旧请求的 %s 
     mounted.unmount();
   }
 });
+
+it('统计页请求类别拆分并显示每个时段的类别金额和占比', async () => {
+  const sample = mockGetStats({ dimension: 'recent7' });
+  const category = { categoryId: 1, name: '测试餐饮', kind: 'expense' as const, color: '#F97316', custom: false, totalCents: 3600, count: 1, ratio: 0.75 };
+  const last = sample.buckets.at(-1)!;
+  const detailed = { ...sample, meta: { ...sample.meta, isEmpty: false }, buckets: [...sample.buckets.slice(0, -1), { ...last, expenseCents: 4800, categories: [category] }] };
+  vi.mocked(getStats).mockResolvedValue(detailed);
+  const mounted = mountUi(StatsView, {});
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(getStats).toHaveBeenCalledWith({ dimension: 'recent7', direction: 'expense', breakdownBy: 'category' });
+    expect(visibleText(mounted.root)).toContain('分类支出');
+    expect(visibleText(mounted.root)).toContain('测试餐饮');
+    expect(visibleText(mounted.root)).toContain('36.00');
+    expect(visibleText(mounted.root)).toContain('75%');
+  } finally {
+    mounted.unmount();
+  }
+});

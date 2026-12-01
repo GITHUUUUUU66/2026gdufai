@@ -12,7 +12,15 @@ const data = ref<StatsResponse | null>(null);
 const netCents = ref(0);
 const loading = ref(false);
 const error = ref<string | null>(null);
+const categoryPeriod = ref('');
 let latestRequestId = 0;
+
+const categoryBuckets = computed(() => (data.value?.buckets ?? []).slice().sort((a, b) => b.period.localeCompare(a.period)));
+const categoryBucket = computed(() => categoryBuckets.value.find(bucket => bucket.period === categoryPeriod.value));
+const categoryBreakdown = computed(() => (categoryBucket.value?.categories ?? [])
+  .filter(category => category.kind === 'expense' && category.totalCents > 0)
+  .sort((a, b) => b.totalCents - a.totalCents));
+const percent = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 1 });
 
 const maxBucketCents = computed(() => {
   if (!data.value) return 1;
@@ -30,11 +38,12 @@ async function loadStats(): Promise<void> {
   error.value = null;
   try {
     const [expenseData, allData] = await Promise.all([
-      getStats({ dimension: requestedDimension, direction: 'expense' }),
+      getStats({ dimension: requestedDimension, direction: 'expense', breakdownBy: 'category' }),
       getStats({ dimension: requestedDimension, direction: 'all' })
     ]);
     if (requestId !== latestRequestId) return;
     data.value = expenseData;
+    categoryPeriod.value = (categoryBuckets.value.find(bucket => bucket.categories.length) ?? categoryBuckets.value[0])?.period ?? '';
     netCents.value = allData.summary.netCents;
   } catch (err: unknown) {
     if (requestId !== latestRequestId) return;
@@ -86,6 +95,29 @@ onMounted(() => {
           <span class="bar-label">{{ b.period.slice(5) || b.period }}</span>
         </div>
       </div>
+      <section class="category-chart" aria-labelledby="category-chart-title">
+        <div class="toolbar">
+          <h2 id="category-chart-title">分类支出</h2>
+          <label v-if="categoryBuckets.length > 1" class="filter">
+            日期
+            <select v-model="categoryPeriod">
+              <option v-for="bucket in categoryBuckets" :key="bucket.period" :value="bucket.period">{{ bucket.period }}</option>
+            </select>
+          </label>
+        </div>
+        <p v-if="!categoryBreakdown.length" class="category-empty">这一时段暂无分类支出。</p>
+        <ol v-else class="category-list">
+          <li v-for="category in categoryBreakdown" :key="category.categoryId">
+            <div class="category-label">
+              <span>{{ category.name }}</span>
+              <span class="category-value"><AmountText :cents="category.totalCents" /> · {{ percent.format(category.ratio) }}</span>
+            </div>
+            <div class="category-track" aria-hidden="true">
+              <div :style="{ width: percent.format(category.ratio), backgroundColor: category.color }"></div>
+            </div>
+          </li>
+        </ol>
+      </section>
     </div>
   </section>
 </template>
@@ -103,6 +135,14 @@ onMounted(() => {
 .bar-track { flex: 1; width: var(--size-bar-width); background: var(--color-surface-muted); border-radius: var(--radius-sm); display: flex; align-items: flex-end; overflow: hidden; }
 .bar-fill { width: 100%; background: var(--color-primary); }
 .bar-label { font-size: var(--text-xs); color: var(--color-text-muted); }
+.category-chart { display: grid; gap: var(--space-3); border-top: var(--border-width) solid var(--color-border); padding-top: var(--space-4); }
+.category-chart h2 { margin: 0; font-size: var(--text-lg); }
+.category-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.category-label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); overflow-wrap: anywhere; }
+.category-value { color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.category-track { height: 0.5rem; margin-top: var(--space-1); background: var(--color-surface-muted); overflow: hidden; border-radius: var(--radius-pill); }
+.category-track div { height: 100%; }
+.category-empty { margin: 0; color: var(--color-text-muted); }
 .btn { padding: var(--space-1) var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); cursor: pointer; }
 .alert-error { padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-danger-bg); color: var(--color-danger); display: flex; justify-content: space-between; align-items: center; }
 </style>

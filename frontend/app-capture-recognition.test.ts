@@ -3,8 +3,24 @@ import { mountUi, allNodes, dispatch, findNode } from './test-support/app-render
 import CaptureRecognizer from './src/components/capture/CaptureRecognizer.vue';
 import { createCaptureSession } from '@gduf/capture-flow';
 import { recognizeFollowup } from './src/api/capture';
+import { microphoneWav } from './src/components/capture/microphoneWav';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('麦克风采样输出为可直接上传的 24 kHz 单声道 16 位 PCM WAV', async () => {
+  const file = microphoneWav(new Int16Array([-32768, 0, 32767]), 24000);
+  const view = new DataView(await file.arrayBuffer());
+  expect(file.type).toBe('audio/wav');
+  expect(file.size).toBe(50);
+  expect(view.getUint32(0)).toBe(0x52494646);
+  expect(view.getUint32(8)).toBe(0x57415645);
+  expect(view.getUint16(20, true)).toBe(1);
+  expect(view.getUint16(22, true)).toBe(1);
+  expect(view.getUint32(24, true)).toBe(24000);
+  expect(view.getUint16(34, true)).toBe(16);
+  expect(view.getUint32(40, true)).toBe(6);
+  expect([view.getInt16(44, true), view.getInt16(46, true), view.getInt16(48, true)]).toEqual([-32768, 0, 32767]);
+});
 
 it.each(['image', 'voice'] as const)('从文件选择到 %s 草稿只调用上传和抽取，保留服务端来源', async modality => {
   const sourceRef = 'uploads/2026/11/550e8400-e29b-41d4-a716-446655440000.' + (modality === 'image' ? 'png' : 'wav');

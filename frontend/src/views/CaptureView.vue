@@ -3,14 +3,16 @@ import { computed, ref, watch } from 'vue';
 import type { CaptureDraft } from '@gduf/capture-flow';
 import { useCaptureFlow } from '../composables/useCaptureFlow';
 import { isMockEnabled } from '../api/request';
-import { parseDateTime } from '../utils/datetime';
-import { yuanToCents, centsToYuanNumber } from '../utils/money';
+import { fmtDateTime, parseDateTime } from '../utils/datetime';
+import { formatCents, yuanToCents, centsToYuanNumber } from '../utils/money';
 import CaptureDraftCard from '../components/capture/CaptureDraftCard.vue';
 import CaptureRecognizer from '../components/capture/CaptureRecognizer.vue';
 import CaptureAttachmentEntry from '../components/capture/CaptureAttachmentEntry.vue';
 import RecordingTree from '../components/capture/RecordingTree.vue';
+import { usePossibleDuplicateReview } from '../components/capture/possibleDuplicate';
 
 const { snapshot, inputError, canPrepare, prepare, update, confirm, discard } = useCaptureFlow();
+const { checkingDuplicates, duplicateNotice, reviewThenConfirm } = usePossibleDuplicateReview(snapshot, confirm);
 const showEntry = ref(snapshot.value.phase === 'empty');
 const rawText = ref('');
 const amountInput = ref('');
@@ -72,10 +74,10 @@ function setFollowupWorking(recordId: string, working: boolean): void {
   else if (activeFollowupId.value === recordId) activeFollowupId.value = null;
 }
 
-async function confirmDrafts(): Promise<void> {
+async function confirmDrafts(acceptPossibleDuplicate = false): Promise<void> {
   // 识别回执应用前重发会把旧字段送给 M2，并消耗一次追问机会。
-  if (recognizingFollowup.value) return;
-  await confirm();
+  if (busy.value || checkingDuplicates.value || recognizingFollowup.value || !canPrepare.value || Object.keys(invalidRows.value).length) return;
+  await reviewThenConfirm(acceptPossibleDuplicate);
 }
 
 function edit(recordId: string, patch: Partial<CaptureDraft> | null, error: string | null): void {
@@ -131,8 +133,8 @@ defineExpose({ acceptDrafts });
       <p v-if="snapshot.phase === 'draft'" class="hint">请核对以下 {{ snapshot.records.length }} 条草稿。点击确认之前不会提交。</p>
       <p v-if="snapshot.phase === 'pending_followup'" class="hint">请补充对应记录；已完成的记录不会重复提交。</p>
       <template v-for="(row, index) in snapshot.records" :key="row.record.recordId">
-        <CaptureDraftCard :row="row" :index="index" :locked="busy || retrying || recognizingFollowup" @change="edit" />
-        <CaptureRecognizer v-if="!isMock && snapshot.phase === 'pending_followup' && row.result?.status === 'pending_followup'" :row="row" :disabled="!canPrepare || (recognizingFollowup && activeFollowupId !== row.record.recordId)"
+        <CaptureDraftCard :row="row" :index="index" :locked="busy || retrying || checkingDuplicates || recognizingFollowup" @change="edit" />
+        <CaptureRecognizer v-if="!isMock && snapshot.phase === 'pending_followup' && row.result?.status === 'pending_followup'" :row="row" :disabled="!canPrepare || checkingDuplicates || (recognizingFollowup && activeFollowupId !== row.record.recordId)"
           @working="setFollowupWorking(row.record.recordId, $event)" @patch="update" />
       </template>
       <div v-if="snapshot.error" class="alert" role="alert">{{ snapshot.error }}。可修正访问令牌后重试原提交；原草稿暂不能修改。</div>
@@ -147,11 +149,21 @@ defineExpose({ acceptDrafts });
           <button type="button" @click="discardRequested = false; discardAcknowledged = false">继续保留</button>
         </template>
       </div>
+      <div v-if="duplicateNotice" class="alert">
+        <p role="alert" v-if="duplicateNotice.match">
+          其中一笔可能已入账：{{ duplicateNotice.match.merchant }} · {{ fmtDateTime(duplicateNotice.match.occurredAt) }} · {{ formatCents(duplicateNotice.match.amountCents) }}。请核对后再提交。
+        </p>
+        <p v-else role="alert">暂时无法核对重复账单。请先检查账单列表，或返回草稿重新检查。</p>
+        <div class="actions">
+          <button type="button" @click="duplicateNotice = null">返回核对</button>
+          <button type="button" @click="confirmDrafts(true)">仍然提交</button>
+        </div>
+      </div>
       <div class="actions">
-        <button v-if="snapshot.phase !== 'complete'" class="primary" type="button" :disabled="busy || recognizingFollowup || !canPrepare || Object.keys(invalidRows).length > 0" @click="confirmDrafts">
-          {{ busy ? '提交中…' : recognizingFollowup ? '等待识别补充说明…' : retrying ? '重试原提交' : snapshot.phase === 'pending_followup' ? `确认补充并重发 ${pendingCount} 条` : `确认并提交 ${pendingCount} 条` }}
+        <button v-if="snapshot.phase !== 'complete' && !duplicateNotice" class="primary" type="button" :disabled="busy || checkingDuplicates || recognizingFollowup || !canPrepare || Object.keys(invalidRows).length > 0" @click="confirmDrafts()">
+          {{ busy ? '提交中…' : checkingDuplicates ? '核对账单中…' : recognizingFollowup ? '等待识别补充说明…' : retrying ? '重试原提交' : snapshot.phase === 'pending_followup' ? `确认补充并重发 ${pendingCount} 条` : `确认并提交 ${pendingCount} 条` }}
         </button>
-        <button v-if="snapshot.phase === 'complete' || snapshot.phase === 'draft'" type="button" @click="newEntry">{{ snapshot.phase === 'draft' ? '重新填写' : '新建一笔' }}</button>
+        <button v-if="snapshot.phase === 'complete' || snapshot.phase === 'draft'" type="button" :disabled="checkingDuplicates" @click="newEntry">{{ snapshot.phase === 'draft' ? '重新填写' : '新建一笔' }}</button>
       </div>
     </template>
     <p v-if="inputError" class="alert" role="alert">{{ inputError }}</p>

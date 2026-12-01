@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import { mockGetStats } from '../src/mock/stats';
+import { mockListTransactions } from '../src/mock/db';
 import { createRenderer, defineComponent, h, nextTick, shallowRef } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import type { CaptureDraft } from '@gduf/capture-flow';
@@ -83,11 +84,15 @@ export function mountUi(component: Parameters<typeof renderer.createApp>[0], pro
   return { root, unmount: () => app.unmount() };
 }
 
-/** 记账提交流程测试将首页进度读请求与导入请求分开。 */
+/** 记账提交流程测试将首页读取和导入请求分开。 */
 export function stubCaptureFetch(client: typeof fetch) {
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input).includes('/api/stats?')) {
       return Promise.resolve(Response.json(mockGetStats({ dimension: 'recent7', direction: 'all' })));
+    }
+    if (String(input).includes('/api/transactions?')) {
+      const page = mockListTransactions({});
+      return Promise.resolve(Response.json({ ...page, items: [], page: { ...page.page, hasMore: false, nextCursor: null } }));
     }
     return client(input, init);
   });

@@ -16,7 +16,8 @@ it('未决提交仅在明确确认后放弃本地草稿，提示先核对账单�
     const entry = allNodes(app.root).find(node => node.kind === 'form' && node.props.id !== 'api-access-form')!;
     await dispatch(entry, 'submit');
     const submit = allNodes(app.root).find(node => node.kind === 'button' && visibleText(node).includes('确认并提交'))!;
-    const pending = dispatch(submit, 'click'); await Promise.resolve();
+    const pending = dispatch(submit, 'click');
+    await vi.waitFor(() => expect(client).toHaveBeenCalledOnce());
     expect(button('放弃本地草稿')).toBeUndefined();
     finish(Response.json({ message: '接口未就绪' }, { status: 404 })); await pending;
     expect(visibleText(app.root)).toContain('服务端可能已入库，请先到账单一览核对');

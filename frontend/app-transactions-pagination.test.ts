@@ -93,3 +93,18 @@ it('下一页失败时保留首屏账单，重试原游标且只追加一页', a
     mounted.unmount();
   }
 });
+
+it('每条列表账单都可展开查看来源、时间和记录类型', async () => {
+  list.mockResolvedValueOnce(page('虚构小票商户'));
+  const mounted = mountUi(TransactionsView, {});
+  try {
+    await settle();
+    const disclosure = allNodes(mounted.root).find(node => node.kind === 'details')!;
+    expect(allNodes(disclosure).some(node => node.kind === 'summary')).toBe(true);
+    expect(visibleText(disclosure)).toContain('录入方式');
+    expect(visibleText(disclosure)).toContain('发生时间');
+    expect(visibleText(disclosure)).toContain('账单类型');
+  } finally {
+    mounted.unmount();
+  }
+});

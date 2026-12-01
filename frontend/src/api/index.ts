@@ -41,6 +41,7 @@ export async function getStats(query: StatsQuery): Promise<StatsResponse> {
   }
   const params = new URLSearchParams();
   params.set('dimension', query.dimension);
+  if (query.breakdownBy) params.set('breakdownBy', query.breakdownBy);
   if (query.categoryIds?.length) params.set('categoryIds', query.categoryIds.join(','));
   if (query.direction) {
     params.set('direction', query.direction);
@@ -67,8 +68,9 @@ export function getRecordingWeek(): Promise<StatsResponse> {
 /**
  * 按游标分页查询账单明细列表（严禁传 page/offset）。
  * @param query 筛选与游标参数
+ * @param signal 可选的请求取消信号
  */
-export async function listTransactions(query: TransactionQuery = {}): Promise<TransactionListResponse> {
+export async function listTransactions(query: TransactionQuery = {}, signal?: AbortSignal): Promise<TransactionListResponse> {
   if (isMockEnabled()) {
     return mockListTransactions(query);
   }
@@ -83,7 +85,7 @@ export async function listTransactions(query: TransactionQuery = {}): Promise<Tr
   if (query.to) params.set('to', query.to);
   if (query.entryType) params.set('entryType', query.entryType);
   const qs = params.toString();
-  return request<TransactionListResponse>(qs ? `/api/transactions?${qs}` : '/api/transactions');
+  return request<TransactionListResponse>(qs ? `/api/transactions?${qs}` : '/api/transactions', { signal });
 }
 
 /**
