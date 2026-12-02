@@ -290,3 +290,20 @@
 - **人工审核**：待审核
 - **遗留问题**：#82、#83 待作者 rebase 到 `a5af371` 并复跑 CI；#6/#7 待有效密钥环境验收
 
+### LOG-Tarnishedtaffy-20261202-05
+
+- **时间**：2026-12-02 15:05（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：前端 / `feat/fe-frontend-final` / 待建
+- **任务**：用作者提供的最终前端包替换当前前端，落地 P4 AI 悬浮窗与深空视觉收口
+- **关键提示词**：「这个是最终版本的前端 要取代之前的前端」「是这个」
+- **代理做了什么**：
+  - 从 `origin/main`（`759cb9c`）新建 `feat/fe-frontend-final`，只覆盖 `frontend/**`，不删除主分支已有文件
+  - 覆盖 6 个文件：`app-home.test.ts`、`app-transactions-galaxy.test.ts`、`src/App.vue`、`src/components/cosmos/{andromeda-tx-render,home-starfield-render}.ts`、`src/views/AssistantView.vue`
+  - 新增 3 个文件：`src/components/AssistantFloatWindow.vue`、`src/composables/useAssistantChat.ts`、`app-assistant-window.test.ts`
+  - 压缩包内的 `FRONTEND_TRACKED.patch`、`PR_HANDOFF.md` 属交接材料，不入库
+- **决策**：已合并的 #84 不改写历史，最终版以新分支 + 新 PR 覆盖；`package.json`/锁文件/后端/契约未在包内，保持不变；Canvas 改动仅为窄屏粒子数上限，不动视觉主体
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 全绿；`pnpm -r test` 通过（backend 35 文件 364 项、frontend 27 文件 139 项）；`VITE_USE_MOCK=false pnpm --filter frontend build` 成功；本地 Vite 截图 6 个桌面路由 + 3 个移动端 + 悬浮窗，控制台 0 错误
+- **人工审核**：待审核
+- **遗留问题**：待推送并创建 PR；#82/#83 本轮不动，等用户确认后处理
+

@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
@@ -55,33 +55,48 @@ it('HomeView 与 HomeClockNav 满足 <= 185 行及零外链/canvas/fetch 静态�
   }
 });
 
-/** 白名单外不得出现 canvas；宿主组件必须同时守卫 window 与 2D 上下文。 */
-const CANVAS_HOSTS = [
-  'src/components/HomeCosmos.vue',
-  'src/components/transactions/TransactionsGalaxyStage.vue',
-  'src/components/capture/RecordingStarCanvas.vue',
-];
+it('全站 Canvas 2D 白名单门禁：仅登记的 3 处组件可使用 <canvas> 且须含守卫、清理、行数与零依赖约束', () => {
+  const srcDir = join(process.cwd(), 'src');
+  const walk = (dir: string): string[] => {
+    const out: string[] = [];
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      if (statSync(p).isDirectory()) out.push(...walk(p));
+      else if (/\.(ts|vue)$/.test(name)) out.push(p);
+    }
+    return out;
+  };
 
-function listVueFiles(dir = 'src'): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
-    const rel = join(dir, entry.name);
-    if (entry.isDirectory()) return listVueFiles(rel);
-    return entry.name.endsWith('.vue') ? [rel.split('\\').join('/')] : [];
-  });
-}
-
-it('Canvas 仅出现在白名单宿主组件，且宿主必须守卫 window/getContext 并释放引擎', () => {
-  const withCanvas = listVueFiles()
-    .filter(rel => readFileSync(join(process.cwd(), rel), 'utf8').includes('<canvas'))
+  const whitelist = [
+    'src/components/HomeCosmos.vue',
+    'src/components/capture/RecordingStarCanvas.vue',
+    'src/components/transactions/TransactionsGalaxyStage.vue',
+  ];
+  const files = walk(srcDir);
+  const canvasUsers = files
+    .filter(f => readFileSync(f, 'utf8').includes('<canvas'))
+    .map(f => f.replace(process.cwd(), '').replace(/\\/g, '/').replace(/^\/+/, ''))
     .sort();
-  expect(withCanvas).toEqual([...CANVAS_HOSTS].sort());
+  expect(canvasUsers).toEqual([...whitelist].sort());
 
-  for (const rel of CANVAS_HOSTS) {
+  for (const rel of whitelist) {
     const code = readFileSync(join(process.cwd(), rel), 'utf8');
-    expect(code, rel).toContain("typeof window === 'undefined'");
-    expect(code, rel).toContain('.getContext');
-    expect(code, rel).toContain('onBeforeUnmount');
+    expect(code.split('\n').length, rel).toBeLessThanOrEqual(185);
+    expect(code, rel).toContain('getContext');
+    expect(code, rel).toContain('.stop()');
     expect(code, rel).not.toContain('fetch(');
     expect(code, rel).not.toMatch(/https?:\/\//);
+  }
+
+  const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
+  const allDeps = new Set([
+    ...Object.keys(pkg.dependencies ?? {}),
+    ...Object.keys(pkg.devDependencies ?? {}),
+  ]);
+  for (const banned of ['three', 'echarts', 'd3', 'pixi.js', 'chart.js', 'tsparticles', 'ogl', 'canvas']) {
+    expect(allDeps.has(banned), banned).toBe(false);
   }
 });

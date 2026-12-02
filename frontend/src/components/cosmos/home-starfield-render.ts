@@ -91,7 +91,8 @@ function drawStarsAndLines(ctx: CanvasRenderingContext2D, s: RenderSceneState): 
   const mx = s.curX * s.w;
   const my = s.curY * s.h;
 
-  for (let i = 0; i < s.stars.length; i++) {
+  const starLim = s.w < 600 ? Math.min(s.stars.length, 160) : s.stars.length;
+  for (let i = 0; i < starLim; i++) {
     const st = s.stars[i]!;
     let sx = (st.nx * s.w + s.time * st.depth * 3.5 - (s.curX - 0.5) * st.depth * 34 + s.w * 2) % s.w;
     let sy = (st.ny * s.h - (s.curY - 0.5) * st.depth * 24 + s.h * 2) % s.h;
@@ -156,7 +157,8 @@ export function renderStarfieldFrame(ctx: CanvasRenderingContext2D, s: RenderSce
 
   const cosY = Math.cos(s.yaw), sinY = Math.sin(s.yaw);
   const cosP = Math.cos(s.pitch), sinP = Math.sin(s.pitch);
-  for (let i = 0; i < s.dust.length; i++) {
+  const dustLim = s.w < 600 ? Math.min(s.dust.length, 900) : s.dust.length;
+  for (let i = 0; i < dustLim; i++) {
     const d = s.dust[i]!;
     const pr = project3d(d.x, d.y, d.z, cosY, sinY, cosP, sinP, scale, cx, cy);
     if (!pr) continue;

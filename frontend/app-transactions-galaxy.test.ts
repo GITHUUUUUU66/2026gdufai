@@ -1,56 +1,48 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
-import { listTransactions } from './src/api/index';
-import type { CategoryRef, TransactionItem, TransactionListResponse } from './src/types/contract';
-import TransactionsView from './src/views/TransactionsView.vue';
+import { getCategories, listTransactions } from './src/api/index';
+import { buildTxStarGraph } from './src/components/cosmos/andromeda-tx-data';
+import { createAndromedaTxEngine } from './src/components/cosmos/andromeda-tx-engine';
+import { renderAndromedaTxFrame } from './src/components/cosmos/andromeda-tx-render';
+import { renderStarfieldFrame } from './src/components/cosmos/home-starfield-render';
+import { buildAndromedaDust, buildStarLayers } from './src/components/cosmos/starfield-data';
 import TransactionsGalaxyStage from './src/components/transactions/TransactionsGalaxyStage.vue';
-import {
-  buildCategorySegments,
-  filterAndSortTransactions,
-  stepTxId,
-} from './src/components/transactions/tx-query-helpers';
-import { allNodes, dispatch, mountUi, visibleText, type TestNode } from './test-support/app-renderer';
+import { isSlashFocusEvent, stepTxId } from './src/components/transactions/tx-query-helpers';
+import { MOCK_CATEGORIES } from './src/mock/data';
+import { mockListTransactions } from './src/mock/db';
+import type { TransactionItem, TransactionListResponse } from './src/types/contract';
+import TransactionsView from './src/views/TransactionsView.vue';
+import { allNodes, dispatch, mountUi, TestNode, visibleText } from './test-support/app-renderer';
 
 vi.mock('./src/api/index', async importOriginal => ({
   ...(await importOriginal<typeof import('./src/api/index')>()),
+  getCategories: vi.fn(),
   listTransactions: vi.fn(),
 }));
 
-const list = vi.mocked(listTransactions);
+const base = mockListTransactions({ limit: 1 });
+const templateTx = base.items[0]!;
 
-function cat(id: number, name: string): CategoryRef {
-  return { id, name, color: '#8b7cf6', icon: 'dot' };
-}
-
-function makeTx(id: string, patch: Partial<TransactionItem> = {}): TransactionItem {
+function makeTx(patch: Partial<TransactionItem> & { id: string }): TransactionItem {
   return {
-    id,
-    direction: 'expense',
-    amountCents: 1000,
-    merchant: id,
-    occurredAt: '2026-11-17T12:00:00+08:00',
-    occurredDate: '2026-11-17',
-    category: cat(1, '餐饮'),
-    categoryConfidence: null,
-    sourceModality: 'text',
-    sourceRef: null,
-    status: 'confirmed',
-    anomalyFlag: null,
+    ...templateTx,
+    category: { id: 1, name: '餐饮', color: '#f97316' },
+    matchedTransactionId: null,
     entryType: 'normal',
     settledAt: null,
-    matchedTransactionId: null,
     ...patch,
   };
 }
 
-function response(items: TransactionItem[]): TransactionListResponse {
-  return {
-    filter: { categoryId: null, from: null, to: null, direction: null, entryType: 'all' },
-    summary: { expenseCents: 0, incomeCents: 0, count: items.length },
-    items,
-    meta: { unit: 'cent', isEmpty: items.length === 0 },
-    page: { limit: 10, hasMore: false, nextCursor: null },
-  };
+const sampleItems: TransactionItem[] = [
+  makeTx({ id: 'tx_loan', merchant: '助学贷款', direction: 'income', entryType: 'normal', amountCents: 120000, occurredDate: '2026-11-28', category: { id: 12, name: '贷款', color: '#0ea5e9' } }),
+  makeTx({ id: 'tx_repay', merchant: '还款记录', direction: 'expense', entryType: 'repayment', matchedTransactionId: 'tx_loan', amountCents: 30000, occurredDate: '2026-11-30', category: { id: 12, name: '贷款', color: '#0ea5e9' } }),
+  makeTx({ id: 'tx_coffee', merchant: '星尘咖啡', direction: 'expense', entryType: 'normal', amountCents: 2800, occurredDate: '2026-11-30', category: { id: 1, name: '餐饮', color: '#f97316' } }),
+  makeTx({ id: 'tx_salary', merchant: '兼职报酬', direction: 'income', entryType: 'normal', amountCents: 85000, occurredDate: '2026-11-25', category: { id: 11, name: '兼职', color: '#10b981' } }),
+];
+
+function listResponse(items: TransactionItem[]): TransactionListResponse {
+  return { ...base, items, page: { limit: 10, hasMore: false, nextCursor: null } };
 }
 
 async function settle(): Promise<void> {
@@ -58,144 +50,263 @@ async function settle(): Promise<void> {
   await nextTick();
 }
 
-function byText(root: TestNode, text: string): TestNode {
-  return allNodes(root).find(node => node.kind === 'button' && visibleText(node).trim() === text)!;
-}
-
-function searchInput(root: TestNode): TestNode {
-  return allNodes(root).find(node => node.kind === 'input' && node.props.type === 'search')!;
-}
-
-function detailIds(root: TestNode): string[] {
-  return allNodes(root)
-    .filter(node => node.kind === 'details' && typeof node.props['data-tx-id'] === 'string')
-    .map(node => String(node.props['data-tx-id']));
-}
-
 beforeEach(() => {
   vi.stubGlobal('Document', class {});
   vi.stubGlobal('ShadowRoot', class {});
-  vi.stubGlobal('document', { activeElement: null });
+  vi.stubGlobal('document', {
+    activeElement: null,
+    hidden: false,
+    querySelector: vi.fn(() => null),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  });
+  vi.mocked(getCategories).mockResolvedValue(MOCK_CATEGORIES);
+  vi.mocked(listTransactions).mockResolvedValue(listResponse(sampleItems));
 });
 
 afterEach(() => {
-  list.mockReset();
+  vi.mocked(getCategories).mockReset();
+  vi.mocked(listTransactions).mockReset();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
-describe('账单星图查询辅助函数', () => {
-  const dining = makeTx('a', { merchant: '食堂', amountCents: 1200, occurredDate: '2026-11-10' });
-  const salary = makeTx('b', {
-    merchant: '工资', amountCents: 900000, direction: 'income',
-    occurredDate: '2026-11-15', category: cat(9, '工资'),
+describe('P3 账单仙女座星图与查询联动', () => {
+  it('1. 查询联动：关键词检索、快捷作用域、金额排序切换与清空检索复位', async () => {
+    const mounted = mountUi(TransactionsView, {});
+    try {
+      await settle();
+      const searchInput = allNodes(mounted.root).find(n => n.kind === 'input' && n.props.type === 'search')!;
+      expect(searchInput).toBeDefined();
+
+      await dispatch(searchInput, 'input', '星尘咖啡');
+      expect(visibleText(mounted.root)).toContain('命中 1 / 4 笔');
+      expect(visibleText(mounted.root)).toContain('星尘咖啡');
+      expect(visibleText(mounted.root)).not.toContain('兼职报酬');
+
+      await dispatch(searchInput, 'input', '不存在的商户');
+      expect(visibleText(mounted.root)).toContain('当前检索条件下没有匹配账单');
+      const clearBtn = allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).trim() === '清空检索')!;
+      await dispatch(clearBtn, 'click');
+      expect(visibleText(mounted.root)).toContain('兼职报酬');
+
+      const neutralBtn = allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).trim() === '退款·还款')!;
+      await dispatch(neutralBtn, 'click');
+      expect(visibleText(mounted.root)).toContain('命中 1 / 4 笔');
+      expect(visibleText(mounted.root)).toContain('还款记录');
+
+      const allBtn = allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).trim() === '全部')!;
+      await dispatch(allBtn, 'click');
+      const sortBtn = allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).includes('时间 ↓'))!;
+      await dispatch(sortBtn, 'click');
+      expect(visibleText(mounted.root)).toContain('金额 ↓');
+      const merchants = allNodes(mounted.root)
+        .filter(n => n.kind === 'details')
+        .map(d => visibleText(d));
+      expect(merchants[0]).toContain('助学贷款');
+    } finally {
+      mounted.unmount();
+    }
   });
-  const refund = makeTx('c', {
-    merchant: '退款', amountCents: 500, direction: 'income',
-    entryType: 'refund', category: null,
+
+  it('2. 1-hop 关联构建与星图/列表互跳联动（聚焦、关联星群与全景巡航复位）', async () => {
+    const graph = buildTxStarGraph(sampleItems);
+    expect(graph.edges.some(e => e.kind === 'match')).toBe(true);
+    const loanIdx = graph.indexById.get('tx_loan')!;
+    const repayIdx = graph.indexById.get('tx_repay')!;
+    expect(graph.adj[loanIdx]).toContain(repayIdx);
+
+    const mounted = mountUi(TransactionsView, {});
+    try {
+      await settle();
+      const repayCard = allNodes(mounted.root).find(n => n.kind === 'details' && n.props['data-tx-id'] === 'tx_repay')!;
+      repayCard.props.open = true;
+      const handler = repayCard.props.onToggle as ((ev: unknown) => void) | undefined;
+      handler?.({ target: { open: true } });
+      await nextTick();
+
+      const pod = allNodes(mounted.root).find(n => n.props.class === 'inspector-pod')!;
+      expect(pod).toBeDefined();
+      expect(visibleText(pod)).toContain('还款记录');
+      expect(visibleText(pod)).toContain('关联星群 2 笔');
+      expect(visibleText(mounted.root)).toContain('全景巡航');
+
+      const inspectBtn = allNodes(pod).find(n => n.kind === 'button' && visibleText(n).includes('定位账单详情'))!;
+      await dispatch(inspectBtn, 'click');
+      expect(document.querySelector).toHaveBeenCalledWith('[data-tx-id="tx_repay"]');
+
+      const resetFocusBtn = allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).trim() === '全景巡航')!;
+      await dispatch(resetFocusBtn, 'click');
+      expect(allNodes(mounted.root).some(n => n.props.class === 'inspector-pod')).toBe(false);
+    } finally {
+      mounted.unmount();
+    }
   });
-  const repayment = makeTx('d', { merchant: '还款', amountCents: 3000, entryType: 'repayment', category: null });
-  const all = [dining, salary, refund, repayment];
 
-  it('按收支方向、记录类型与关键词过滤，并按金额降序排序', () => {
-    expect(filterAndSortTransactions(all, '', 'all', 'time').map(tx => tx.id)).toEqual(['a', 'b', 'c', 'd']);
-    expect(filterAndSortTransactions(all, '', 'expense', 'time').map(tx => tx.id)).toEqual(['a', 'd']);
-    expect(filterAndSortTransactions(all, '', 'income', 'time').map(tx => tx.id)).toEqual(['b', 'c']);
-    expect(filterAndSortTransactions(all, '', 'neutral', 'time').map(tx => tx.id)).toEqual(['c', 'd']);
-
-    expect(filterAndSortTransactions(all, '餐饮', 'all', 'time').map(tx => tx.id)).toEqual(['a']);
-    expect(filterAndSortTransactions(all, '工资', 'all', 'time').map(tx => tx.id)).toEqual(['b']);
-    expect(filterAndSortTransactions(all, '11-15', 'all', 'time').map(tx => tx.id)).toEqual(['b']);
-    expect(filterAndSortTransactions(all, '', 'all', 'amount').map(tx => tx.id)).toEqual(['b', 'd', 'a', 'c']);
+  it('3. 暂停开关响应手动切换，且 prefers-reduced-motion=true 时默认暂停', async () => {
+    vi.stubGlobal('window', {
+      matchMedia: vi.fn(() => ({ matches: true })),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    const reduced = mountUi(TransactionsView, {});
+    try {
+      await settle();
+      const toggleBtn = allNodes(reduced.root).find(n => n.kind === 'button' && visibleText(n).includes('星图'))!;
+      expect(toggleBtn.props['aria-pressed']).toBe(true);
+      expect(visibleText(toggleBtn)).toContain('恢复星图');
+      await dispatch(toggleBtn, 'click');
+      expect(toggleBtn.props['aria-pressed']).toBe(false);
+      expect(visibleText(toggleBtn)).toContain('暂停星图');
+    } finally {
+      reduced.unmount();
+    }
   });
 
-  it('方向键步进会夹紧边界，空列表返回 null', () => {
-    expect(stepTxId(all, 'a', 1)).toBe('b');
-    expect(stepTxId(all, 'a', -1)).toBe('a');
-    expect(stepTxId(all, 'd', 1)).toBe('d');
-    expect(stepTxId(all, null, 1)).toBe('a');
-    expect(stepTxId(all, 'missing', 1)).toBe('a');
-    expect(stepTxId([], null, 1)).toBeNull();
+  it('4. Canvas 守卫降级与 B4 窄屏（320px）粒子上限安全通过', () => {
+    const stage = mountUi(TransactionsGalaxyStage, {
+      items: sampleItems,
+      matchedIds: null,
+      focusedId: null,
+      hoveredId: null,
+      paused: false,
+    });
+    expect(visibleText(stage.root)).toContain('M31 账单星系 · 4 颗恒星');
+    stage.unmount();
+
+    const fakeCanvas = {
+      getContext: () => null,
+      getBoundingClientRect: () => ({ width: 320, height: 260, left: 0, top: 0 }),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      clientWidth: 320,
+      clientHeight: 260,
+      width: 320,
+      height: 260,
+    } as unknown as HTMLCanvasElement;
+    const engine = createAndromedaTxEngine(fakeCanvas, false, {
+      onSelect: vi.fn(),
+      onHover: vi.fn(),
+      onHudUpdate: vi.fn(),
+    });
+    expect(() => {
+      engine.start();
+      engine.setItems(sampleItems);
+      engine.setMatched(['tx_coffee']);
+      engine.setActive('tx_coffee', null);
+      engine.setPaused(true);
+      engine.resetView();
+      engine.stop();
+    }).not.toThrow();
+
+    const makeMockCtx = () => {
+      const fillRect = vi.fn();
+      const arc = vi.fn();
+      const grad = { addColorStop: vi.fn() };
+      return {
+        ctx: {
+          fillStyle: '',
+          strokeStyle: '',
+          lineWidth: 1,
+          fillRect,
+          beginPath: vi.fn(),
+          moveTo: vi.fn(),
+          lineTo: vi.fn(),
+          quadraticCurveTo: vi.fn(),
+          stroke: vi.fn(),
+          arc,
+          fill: vi.fn(),
+          createLinearGradient: () => grad,
+          createRadialGradient: () => grad,
+        } as unknown as CanvasRenderingContext2D,
+        fillRect,
+        arc,
+      };
+    };
+
+    const narrowAndro = makeMockCtx();
+    renderAndromedaTxFrame(narrowAndro.ctx, {
+      w: 320,
+      h: 260,
+      yaw: 0.42,
+      pitch: -0.54,
+      zoom: 1,
+      time: 0,
+      dust: Array.from({ length: 2600 }, () => ({ x: 0.1, y: 0, z: 0.1, size: 1, alpha: 0.5, rgb: '199,231,255' })),
+      graph: buildTxStarGraph(sampleItems),
+      activeId: null,
+      matchedSet: null,
+    });
+    expect(narrowAndro.fillRect.mock.calls.length).toBeLessThanOrEqual(965);
+
+    const narrowHome = makeMockCtx();
+    renderStarfieldFrame(narrowHome.ctx, {
+      w: 320,
+      h: 640,
+      time: 0,
+      yaw: 0.42,
+      pitch: 1.02,
+      curX: 0.5,
+      curY: 0.5,
+      pointerActive: false,
+      dust: buildAndromedaDust(2400),
+      stars: buildStarLayers(320),
+      meteors: [],
+      ripples: [],
+    });
+    expect(narrowHome.fillRect.mock.calls.length).toBeLessThanOrEqual(910);
+    expect(narrowHome.arc.mock.calls.length).toBeLessThanOrEqual(160);
   });
 
-  it('类别分段按数量降序、未知类别归并为未分类，且最多保留 5 段', () => {
-    const segments = buildCategorySegments(all);
-    expect(segments.map(seg => seg.id)).toEqual([0, 1, 9]);
-    expect(segments[0]).toMatchObject({ name: '未分类', count: 2, pct: 50 });
-    expect(segments[1]).toMatchObject({ name: '餐饮', count: 1, pct: 25 });
+  it('5. 键盘导航保护与分类语料条筛选联动', async () => {
+    expect(stepTxId(sampleItems, null, 1)).toBe('tx_loan');
+    expect(stepTxId(sampleItems, 'tx_loan', 1)).toBe('tx_repay');
+    expect(stepTxId(sampleItems, 'tx_repay', -1)).toBe('tx_loan');
 
-    const many = Array.from({ length: 7 }, (_, idx) =>
-      makeTx(`m${idx}`, { category: cat(idx + 1, `类别${idx + 1}`) }));
-    const top = buildCategorySegments(many);
-    expect(top).toHaveLength(5);
-    expect(top.map(seg => seg.id)).toEqual([1, 2, 3, 4, 5]);
-    expect(top[0]?.pct).toBe(14);
+    vi.stubGlobal('document', {
+      activeElement: { tagName: 'INPUT' },
+      hidden: false,
+      querySelector: vi.fn(() => null),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    expect(isSlashFocusEvent({ key: '/', ctrlKey: false, metaKey: false, altKey: false } as KeyboardEvent)).toBe(false);
+
+    vi.stubGlobal('document', {
+      activeElement: null,
+      hidden: false,
+      querySelector: vi.fn(() => null),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    expect(isSlashFocusEvent({ key: '/', ctrlKey: false, metaKey: false, altKey: false } as KeyboardEvent)).toBe(true);
+
+    const mounted = mountUi(TransactionsView, {});
+    try {
+      await settle();
+      const searchInput = allNodes(mounted.root).find(n => n.kind === 'input' && n.props.type === 'search')!;
+      Object.assign(searchInput, { blur: vi.fn() });
+      const sendKey = async (key: string) => {
+        const event = { key, isComposing: false, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+        const handler = searchInput.props.onKeydown as ((ev: unknown) => void) | undefined;
+        handler?.(event);
+        await nextTick();
+      };
+      await sendKey('ArrowDown');
+      await sendKey('Enter');
+      expect(document.querySelector).toHaveBeenCalledWith('[data-tx-id="tx_loan"]');
+      await sendKey('ArrowDown');
+      await sendKey('ArrowUp');
+      await sendKey('Escape');
+
+      const legendBtn = allNodes(mounted.root).find(
+        n => n.kind === 'button' && typeof n.props.class === 'string' && n.props.class.includes('legend-pill'),
+      )!;
+      await dispatch(legendBtn, 'click');
+      await settle();
+      expect(vi.mocked(listTransactions).mock.calls.length).toBeGreaterThanOrEqual(2);
+    } finally {
+      mounted.unmount();
+    }
   });
-});
-
-it('账单页检索、快捷范围、排序、类别与星图数量联动', async () => {
-  const items = [
-    makeTx('a', { merchant: '食堂', amountCents: 1200 }),
-    makeTx('b', { merchant: '工资', amountCents: 900000, direction: 'income', category: cat(9, '工资') }),
-    makeTx('d', { merchant: '还款', amountCents: 3000, entryType: 'repayment', category: null }),
-  ];
-  list.mockResolvedValue(response(items));
-  const mounted = mountUi(TransactionsView, {});
-  try {
-    await settle();
-    expect(detailIds(mounted.root)).toEqual(['a', 'b', 'd']);
-    expect(visibleText(mounted.root)).toContain('M31 账单星系 · 3 颗恒星');
-
-    const input = searchInput(mounted.root);
-    await dispatch(input, 'input', '餐饮');
-    expect(detailIds(mounted.root)).toEqual(['a']);
-    expect(visibleText(mounted.root)).toMatch(/命中\s+1\s*\/\s*3\s*笔/);
-
-    await dispatch(input, 'input', '不存在的商户');
-    expect(visibleText(mounted.root)).toContain('当前检索条件下没有匹配账单。');
-    await dispatch(byText(mounted.root, '清空检索'), 'click');
-    expect(detailIds(mounted.root)).toEqual(['a', 'b', 'd']);
-
-    await dispatch(byText(mounted.root, '收入'), 'click');
-    expect(detailIds(mounted.root)).toEqual(['b']);
-
-    await dispatch(byText(mounted.root, '时间 ↓'), 'click');
-    expect(byText(mounted.root, '金额 ↓')).toBeDefined();
-
-    const legend = allNodes(mounted.root).find(
-      node => node.kind === 'button' && typeof node.props.class === 'string' && node.props.class.includes('legend-pill'),
-    )!;
-    await dispatch(legend, 'click');
-    await settle();
-    expect(list.mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(list.mock.calls.at(-1)?.[0]).toMatchObject({ categoryId: expect.any(Number), cursor: null });
-  } finally {
-    mounted.unmount();
-  }
-});
-
-it('仙女座星图宿主在无 Canvas 环境安全渲染，按钮事件可冒泡', async () => {
-  const onSelect = vi.fn();
-  const onTogglePause = vi.fn();
-  const mounted = mountUi(TransactionsGalaxyStage, {
-    items: [makeTx('a', { merchant: '食堂' })],
-    matchedIds: null,
-    focusedId: 'a',
-    hoveredId: null,
-    paused: false,
-    onSelect,
-    onTogglePause,
-  });
-  try {
-    const text = visibleText(mounted.root);
-    expect(text).toContain('M31 账单星系 · 1 颗恒星');
-    expect(text).toContain('定位账单详情');
-
-    await dispatch(byText(mounted.root, '重置视角'), 'click');
-    expect(onSelect).toHaveBeenCalledWith(null);
-
-    await dispatch(byText(mounted.root, '暂停星图'), 'click');
-    expect(onTogglePause).toHaveBeenCalledTimes(1);
-  } finally {
-    mounted.unmount();
-  }
 });

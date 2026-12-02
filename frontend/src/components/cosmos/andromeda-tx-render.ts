@@ -89,7 +89,8 @@ export function renderAndromedaTxFrame(
   drawBackdrop(ctx, s.w, s.h, projectGalaxyPoint(0, 0, 0, cosY, sinY, cosP, sinP, scale, cx, cy), scale, hasFocus);
 
   const dustDim = hasFocus ? 0.62 : 1.0;
-  for (let i = 0; i < s.dust.length; i++) {
+  const dustLim = s.w < 600 ? Math.min(s.dust.length, 960) : s.dust.length;
+  for (let i = 0; i < dustLim; i++) {
     const d = s.dust[i]!;
     const pr = projectGalaxyPoint(d.x, d.y, d.z, cosY, sinY, cosP, sinP, scale, cx, cy);
     if (!pr) continue;

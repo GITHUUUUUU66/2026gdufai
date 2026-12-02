@@ -3,7 +3,9 @@ import { computed, provide, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import AppNav from './components/AppNav.vue';
 import ApiAccessPanel from './components/ApiAccessPanel.vue';
+import AssistantFloatWindow from './components/AssistantFloatWindow.vue';
 import { captureContextKey } from './composables/useCaptureFlow';
+import { assistantChatKey, createAssistantChat } from './composables/useAssistantChat';
 import { getDemoUserId, isMockEnabled } from './api/request';
 import { nowIso } from './utils/datetime';
 
@@ -15,23 +17,26 @@ provide(captureContextKey, () => {
 });
 
 const accessPanelOpen = ref(false);
-provide('openAccessPanel', () => {
-  accessPanelOpen.value = true;
-});
+const openAccessPanel = () => { accessPanelOpen.value = true; };
+provide('openAccessPanel', openAccessPanel);
+provide(assistantChatKey, createAssistantChat(openAccessPanel));
 
 const route = useRoute();
 const activePath = computed(() => route.path);
 const isHome = computed(() => route.path === '/');
+const isStandaloneWindow = computed(() => route.path === '/assistant' && route.query.window === 'standalone');
+const hideFloatWindow = computed(() => route.path === '/assistant');
 const showApiPanel = computed(() => !isMockEnabled() && route.meta.requiresApi !== false);
 </script>
 
 <template>
-  <div class="app-shell" :class="{ 'is-home': isHome }">
-    <AppNav :active="activePath" />
+  <div class="app-shell" :class="{ 'is-home': isHome, 'is-standalone-window': isStandaloneWindow }">
+    <AppNav v-if="!isStandaloneWindow" :active="activePath" />
     <main class="app-main">
       <ApiAccessPanel v-if="showApiPanel" v-model:open="accessPanelOpen" />
       <RouterView />
     </main>
+    <AssistantFloatWindow :hidden="hideFloatWindow" />
   </div>
 </template>
 
@@ -44,6 +49,11 @@ const showApiPanel = computed(() => !isMockEnabled() && route.meta.requiresApi !
   max-width: var(--size-container);
   margin: 0 auto;
   padding: var(--space-5) var(--space-4);
+}
+
+.app-shell.is-standalone-window .app-main {
+  max-width: 46rem;
+  padding: var(--space-4) var(--space-3);
 }
 
 /* 全站配色由 tokens.css :root 统一提供；is-home 只负责首页增强层与顶栏羽化 */
