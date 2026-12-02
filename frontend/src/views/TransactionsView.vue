@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
+
+import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { routerKey } from 'vue-router';
+import { getAccessToken } from '../api/access-token';
 import { fmtDateTime } from '../utils/datetime';
 import AmountText from '../components/AmountText.vue';
 import EmptyState from '../components/EmptyState.vue';
 import LoadingSkeleton from '../components/LoadingSkeleton.vue';
+import TransactionReceipt from '../components/TransactionReceipt.vue';
+
 import TransactionsGalaxyStage from '../components/transactions/TransactionsGalaxyStage.vue';
 import TransactionsQueryToolbar, { type QuickScope } from '../components/transactions/TransactionsQueryToolbar.vue';
+import type { TransactionItem } from '../types/contract';
 import {
   buildCategorySegments, ENTRY_LABELS, filterAndSortTransactions,
   isSlashFocusEvent, scrollTxCard, SOURCE_LABELS, stepTxId, useTransactionsList,
@@ -21,11 +26,12 @@ const focusedId = ref<string | null>(null);
 const hoveredId = ref<string | null>(null);
 const galaxyPaused = ref(false);
 const toolbarRef = ref<{ focusInput: () => void } | null>(null);
+const openReceipts = reactive(new Set<string>());
 
 const {
   categories, loadCategories, selectedCategoryId, selectedEntryType,
   filterOpen, filterSummary, items, hasMore, loading, error, fetchList,
-} = useTransactionsList(openAccessPanel, () => { focusedId.value = null; hoveredId.value = null; });
+} = useTransactionsList(openAccessPanel, () => { focusedId.value = null; hoveredId.value = null; openReceipts.clear(); });
 
 const visibleItems = computed(() => filterAndSortTransactions(items.value, searchQuery.value, quickScope.value, sortMode.value));
 const matchedIds = computed(() => (searchQuery.value.trim() || quickScope.value !== 'all') ? visibleItems.value.map(t => t.id) : null);
@@ -34,12 +40,20 @@ const categorySegments = computed(() => buildCategorySegments(items.value));
 const inspectTxRow = (id: string | null) => { focusedId.value = id; scrollTxCard(id); };
 const stepActive = (delta: -1 | 1) => { focusedId.value = stepTxId(visibleItems.value, focusedId.value, delta); };
 const confirmActiveRow = () => { const target = focusedId.value ?? visibleItems.value[0]?.id ?? null; if (target) inspectTxRow(target); };
-const onRowToggle = (id: string, ev: Event) => {
-  if ((ev.target as { open?: boolean } | null)?.open) focusedId.value = id;
-  else if (focusedId.value === id) focusedId.value = null;
+const onRowToggle = (tx: TransactionItem, ev: Event) => {
+  const isOpen = Boolean((ev.target as { open?: boolean } | null)?.open);
+  if (isOpen) {
+    focusedId.value = tx.id;
+    if (tx.sourceModality === 'image') openReceipts.add(tx.id);
+  } else {
+    if (focusedId.value === tx.id) focusedId.value = null;
+    openReceipts.delete(tx.id);
+  }
 };
 const pickCategory = (id: number | null) => { selectedCategoryId.value = id; void fetchList(true); };
 const onKeySlash = (e: KeyboardEvent) => { if (isSlashFocusEvent(e)) { e.preventDefault(); toolbarRef.value?.focusInput(); } };
+
+watch(getAccessToken, () => { void loadCategories(); void fetchList(true); });
 
 onMounted(() => {
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') galaxyPaused.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -78,6 +92,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined' && typeof window.remov
     <div v-else-if="error && items.length === 0" class="alert-error" role="alert">
       <span>{{ error }}</span><button type="button" class="btn" @click="fetchList(true)">重试</button>
     </div>
+
     <EmptyState v-else-if="items.length === 0" title="暂无账单明细" hint="前往智能记账录入第一笔收支吧">
       <template #action><a href="/capture" class="btn-primary" @click.prevent="router?.push('/capture')">去智能记账</a></template>
     </EmptyState>
@@ -97,7 +112,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined' && typeof window.remov
         <div v-else class="list">
           <details v-for="tx in visibleItems" :key="tx.id" :data-tx-id="tx.id" :open="focusedId === tx.id ? true : undefined"
             name="tx-row" class="tx-card" :class="{ 'is-active': focusedId === tx.id, 'is-hovered': hoveredId === tx.id }"
-            @mouseenter="hoveredId = tx.id" @mouseleave="hoveredId = hoveredId === tx.id ? null : hoveredId" @toggle="onRowToggle(tx.id, $event)">
+            @mouseenter="hoveredId = tx.id" @mouseleave="hoveredId = hoveredId === tx.id ? null : hoveredId" @toggle="onRowToggle(tx, $event)">
             <summary class="tx-summary">
               <span class="tx-main">
                 <span class="cat-pill" :style="{ '--cat-color': tx.category?.color ?? 'var(--color-cat-fallback)' }">{{ tx.category?.name ?? '未分类' }}</span>
@@ -112,6 +127,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined' && typeof window.remov
               <div><dt>发生时间</dt><dd>{{ fmtDateTime(tx.occurredAt) }}</dd></div>
               <div v-if="tx.settledAt"><dt>结清时间</dt><dd>{{ fmtDateTime(tx.settledAt) }}</dd></div>
             </dl>
+            <TransactionReceipt v-if="openReceipts.has(tx.id)" :transaction-id="tx.id" :has-receipt="Boolean(tx.sourceRef)" />
           </details>
         </div>
         <p v-if="error" class="alert-error" role="alert">{{ error }}</p>

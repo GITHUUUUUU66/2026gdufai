@@ -5,6 +5,7 @@ import { registerBudgetRoutes } from './modules/budget/routes.ts';
 import {
   createCaptureExtractor,
   createOpenAiCompatibleProvider,
+  readCaptureUpload,
   registerCaptureRoutes,
   type CaptureExtractor
 } from './modules/capture/index.ts';
@@ -54,7 +55,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
   });
 
-  void app.register(registerLedgerRoutes);
+  void app.register(registerLedgerRoutes, { readUpload: (sourceRef: string) => readCaptureUpload(deps.config.uploadDir, sourceRef) });
   void app.register(registerBudgetRoutes);
   void app.register(registerCaptureRoutes, { extractor: captureExtractor });
 

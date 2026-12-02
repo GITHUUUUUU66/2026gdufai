@@ -100,6 +100,18 @@ export async function getBudgets(month: string): Promise<BudgetItem[]> {
   return request<BudgetItem[]>(`/api/budgets?${params.toString()}`, { expectArray: true });
 }
 
+/** 以当前权限获取账单原始小票。图片地址不包含令牌或文件路径。 */
+export async function getTransactionReceipt(id: string, signal: AbortSignal): Promise<Blob> {
+  if (isMockEnabled()) throw createApiError('RECEIPT_NOT_FOUND', '原始小票不可用', 'receipt');
+  const image = await request(`/api/transactions/${encodeURIComponent(id)}/receipt`, {
+    responseType: 'blob', cache: 'no-store', signal,
+  });
+  if (!image.size || !['image/jpeg', 'image/png', 'image/webp'].includes(image.type)) {
+    throw createApiError('INVALID_RESPONSE', '原始小票的图片格式无效', 'receipt');
+  }
+  return image;
+}
+
 /**
  * 新增或幂等覆盖预算。
  * @param input 预算写入参数

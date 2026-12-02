@@ -44,6 +44,7 @@ export function getDemoUserId(): string {
 
 export interface RequestConfig extends RequestInit {
   expectArray?: boolean;
+  responseType?: 'json' | 'blob';
 }
 
 /**
@@ -51,8 +52,10 @@ export interface RequestConfig extends RequestInit {
  * @param path 接口相对路径
  * @param config 请求配置与响应形状期望
  */
-export async function request<T>(path: string, config: RequestConfig = {}): Promise<T> {
-  const { expectArray = false, ...init } = config;
+export function request(path: string, config: RequestConfig & { responseType: 'blob' }): Promise<Blob>;
+export function request<T>(path: string, config?: RequestConfig & { responseType?: 'json' }): Promise<T>;
+export async function request<T>(path: string, config: RequestConfig = {}): Promise<T | Blob> {
+  const { expectArray = false, responseType = 'json', ...init } = config;
   const baseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
   const headers = new Headers(init.headers);
   if (init.body != null && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
@@ -72,8 +75,10 @@ export async function request<T>(path: string, config: RequestConfig = {}): Prom
 
   let payload: unknown = null;
   if (response.status === 204) {
+    if (responseType === 'blob') throw createApiError('INVALID_RESPONSE', '响应缺少文件内容');
     return undefined as T;
   }
+  if (response.ok && responseType === 'blob') return response.blob();
   try {
     payload = await response.json();
   } catch {

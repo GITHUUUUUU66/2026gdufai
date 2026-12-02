@@ -3,10 +3,11 @@ import { AppError } from '../../shared/errors.ts';
 import { invalidBatch } from '../../shared/errors.ts';
 import { toShanghaiDate } from '../../shared/time.ts';
 import { recalcBudgetsForCategory, recalcBudgetsForMonthAll } from '../budget/service.ts';
+import type { ReadCaptureUploadOutcome } from '../capture/index.ts';
 import { processBatch } from './intake.ts';
 import { buildStats, type StatsDirection, type StatsDimension, type StatsOrder } from './stats.ts';
 import { listTransactions, type TransactionListQuery } from './transactions.ts';
-import { listCategoryItems } from './repository.ts';
+import { findConfirmedReceipt, listCategoryItems } from './repository.ts';
 import { parseBatch } from './validation.ts';
 import {
   patchTransaction,
@@ -74,8 +75,13 @@ function parseCategoryIds(value: string | undefined): number[] | undefined {
   return parts;
 }
 
-/** 注册 M2 的读取路由：类别字典、统计与账单一览。 */
-export async function registerLedgerRoutes(app: FastifyInstance): Promise<void> {
+interface LedgerRoutesOptions {
+  readUpload(sourceRef: string): Promise<ReadCaptureUploadOutcome>;
+}
+const receiptMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+/** 注册 M2 路由，原始小票使用注入的受控读取能力。 */
+export async function registerLedgerRoutes(app: FastifyInstance, options: LedgerRoutesOptions): Promise<void> {
   app.post('/api/transactions/import', async (request, reply) => {
     const parsed = parseBatch(request.body);
     if (!parsed.ok) {
@@ -167,6 +173,20 @@ export async function registerLedgerRoutes(app: FastifyInstance): Promise<void> 
       invalid('limit 必须是整数');
     }
     return reply.send(listTransactions(app.db, app.config.demoUserId, listQuery));
+  });
+
+  app.get<{ Params: { id: string } }>('/api/transactions/:id/receipt', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    const row = findConfirmedReceipt(app.db, request.params.id, app.config.demoUserId);
+    if (!row) throw new AppError('TRANSACTION_NOT_FOUND', 404, '账单不存在', { field: 'id' });
+    const image = row.sourceRef ? await options.readUpload(row.sourceRef).catch(() => null) : null;
+    if (!image?.ok || image.modality !== 'image' || !receiptMimeTypes.has(image.mimeType)) {
+      throw new AppError('RECEIPT_NOT_FOUND', 404, '原始小票不可用', { field: 'receipt' });
+    }
+    return reply.type(image.mimeType)
+      .header('Content-Disposition', 'inline')
+      .header('X-Content-Type-Options', 'nosniff')
+      .send(image.bytes);
   });
 
   app.patch('/api/transactions/:id', async (request, reply) => {

@@ -15,6 +15,14 @@ interface RuleDbRow {
   category_id: number;
 }
 
+/** 查找当前账本的有效账单，只返回有受控图片来源的引用。 */
+export function findConfirmedReceipt(db: Db, id: string, userId: string): { sourceRef: string | null } | undefined {
+  return db.prepare(
+    `SELECT CASE WHEN source_modality = 'image' AND source_ref IS NOT NULL THEN source_ref END AS sourceRef
+       FROM transactions WHERE id = ? AND user_id = ? AND status = 'confirmed'`
+  ).get(id, userId) as { sourceRef: string | null } | undefined;
+}
+
 /** 读取启用中的类别字典，供分类引擎匹配。 */
 export function listCategories(db: Db): CategoryRow[] {
   const rows = db
