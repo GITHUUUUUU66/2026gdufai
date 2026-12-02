@@ -4,13 +4,13 @@ import type { BudgetLevel } from '../types/contract';
 
 const props = defineProps<{
   level: BudgetLevel;
-  usageRatio?: number;
+  remainingCents: number;
 }>();
 
 const label = computed(() => {
   if (props.level === 'normal') return '正常';
   if (props.level === 'near') return '接近上限';
-  if (typeof props.usageRatio === 'number' && props.usageRatio === 1) return '已用完';
+  if (props.remainingCents === 0) return '预算已用完';
   return '已超支';
 });
 </script>

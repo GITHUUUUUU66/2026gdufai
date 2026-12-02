@@ -22,6 +22,7 @@ const error = ref<string | null>(null);
 const actionError = ref<string | null>(null);
 const pendingDeleteId = ref<number | null>(null);
 const deletingId = ref<number | null>(null);
+let latestBudgetRequest = 0;
 
 const sortedBudgets = computed(() =>
   [...budgets.value].sort((a, b) => (a.scope === 'total' ? -1 : b.scope === 'total' ? 1 : a.id - b.id)),
@@ -46,18 +47,29 @@ watch(month, () => {
   closeDialog();
   pendingDeleteId.value = null;
   actionError.value = null;
+  void loadBudgets();
 });
 
 async function loadBudgets(): Promise<void> {
-  loading.value = true;
+  const requestedMonth = month.value;
+  const request = ++latestBudgetRequest;
   error.value = null;
+  if (!requestedMonth) {
+    budgets.value = [];
+    loading.value = false;
+    return;
+  }
+  loading.value = true;
+  const isCurrent = () => request === latestBudgetRequest && month.value === requestedMonth;
   try {
-    budgets.value = await getBudgets(month.value);
+    const items = await getBudgets(requestedMonth);
+    if (isCurrent()) budgets.value = items;
   } catch (err: unknown) {
+    if (!isCurrent()) return;
     if ((err as { code?: unknown })?.code === 'UNAUTHORIZED') openAccessPanel();
     error.value = err instanceof Error ? err.message : '加载预算数据失败';
   } finally {
-    loading.value = false;
+    if (isCurrent()) loading.value = false;
   }
 }
 
@@ -81,7 +93,7 @@ async function removeBudget(budget: BudgetItem): Promise<void> {
   }
 }
 
-onMounted(async () => { await loadCategories(); await loadBudgets(); });
+onMounted(() => { void loadCategories(); void loadBudgets(); });
 </script>
 
 <template>
@@ -91,14 +103,15 @@ onMounted(async () => { await loadCategories(); await loadBudgets(); });
       <div class="toolbar-actions">
         <label class="filter">
           <span>月份</span>
-          <input id="budget-month-input" v-model="month" type="month" @change="loadBudgets" />
+          <input id="budget-month-input" v-model="month" type="month" />
         </label>
-        <button type="button" class="btn btn-primary" @click="startCreate">新增预算</button>
+        <button type="button" class="btn btn-primary" :disabled="!month" @click="startCreate">新增预算</button>
       </div>
     </div>
 
     <p v-if="actionError" class="alert-error" role="alert">{{ actionError }}</p>
-    <LoadingSkeleton v-if="loading" :rows="3" />
+    <EmptyState v-if="!month" title="请选择月份" hint="选定月份后可查看或设置预算" />
+    <LoadingSkeleton v-else-if="loading" :rows="3" />
     <div v-else-if="error" class="alert-error" role="alert">
       <span>{{ error }}</span>
       <button type="button" class="btn" @click="loadBudgets">重试</button>
@@ -112,18 +125,18 @@ onMounted(async () => { await loadCategories(); await loadBudgets(); });
       <article v-for="b in sortedBudgets" :key="b.id" class="card" :class="{ 'card-total': b.scope === 'total' }">
         <div class="card-head">
           <strong>{{ b.scope === 'total' ? '月度总预算' : (b.category?.name ?? '—') }}</strong>
-          <LevelBadge :level="b.level" :usage-ratio="b.usageRatio" />
+          <LevelBadge :level="b.level" :remaining-cents="b.remainingCents" />
         </div>
         <div class="card-nums">
           <span>已用：<AmountText :cents="b.spentCents" /></span>
           <span>预算：<AmountText :cents="b.amountCents" /></span>
-          <span>剩余：<AmountText :cents="b.remainingCents" /></span>
+          <span>{{ b.remainingCents < 0 ? '超出' : '剩余' }}：<AmountText :cents="Math.abs(b.remainingCents)" /></span>
         </div>
         <div class="progress-track" role="progressbar" :aria-valuenow="Math.min(100, Math.round(b.usageRatio * 100))" aria-valuemin="0" aria-valuemax="100" :aria-label="`${b.scope === 'total' ? '月度总预算' : (b.category?.name ?? '类别')}使用进度`">
           <div class="progress-fill" :class="`fill-${b.level}`" :style="{ width: `${Math.min(100, Math.round(b.usageRatio * 100))}%` }"></div>
         </div>
         <div class="card-foot">
-          <span class="thresholds">提醒阈值：{{ b.alertThresholds.length > 0 ? b.alertThresholds.join(' / ') + '%' : '未设置' }}</span>
+          <span class="thresholds">提醒阈值：{{ b.alertThresholds.length > 0 ? b.alertThresholds.map(value => `${value}%`).join(' / ') : '已关闭' }}</span>
           <div class="card-actions">
             <button type="button" class="btn" @click="startEdit(b)">编辑</button>
             <template v-if="pendingDeleteId === b.id">
@@ -139,7 +152,7 @@ onMounted(async () => { await loadCategories(); await loadBudgets(); });
     </div>
 
     <dialog ref="formDialog" class="budget-dialog" :class="{ 'is-open': dialogOpen }" :open="dialogOpen" role="dialog" aria-modal="true" aria-labelledby="budget-dialog-title" @close="closeDialog">
-      <BudgetForm :month="month" :categories="categories" :editing="editing" @saved="onSaved" @cancel="closeDialog" />
+      <BudgetForm v-if="month" :key="month" :month="month" :categories="categories" :editing="editing" @saved="onSaved" @cancel="closeDialog" />
     </dialog>
   </section>
 </template>
@@ -165,7 +178,7 @@ onMounted(async () => { await loadCategories(); await loadBudgets(); });
 .btn { min-height: var(--size-touch); padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); font: inherit; font-size: var(--text-sm); cursor: pointer; }
 .btn-primary { background: var(--color-primary); color: var(--color-primary-contrast); border-color: var(--color-primary); font-weight: 600; }
 .btn-danger { color: var(--color-danger); border-color: var(--color-danger); }
-.budget-dialog { width: min(92vw, 34rem); padding: var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-xl); background: var(--color-surface); box-shadow: var(--shadow-md); }
+.budget-dialog { box-sizing: border-box; width: min(92vw, 34rem); padding: var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-xl); background: var(--color-surface); box-shadow: var(--shadow-md); }
 .budget-dialog:not([open]) { display: none; }
 .budget-dialog::backdrop { background: rgba(24, 32, 44, 0.45); }
 @media (max-width: 767px) { .grid { grid-template-columns: 1fr; } }

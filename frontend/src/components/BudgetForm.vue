@@ -26,7 +26,8 @@ const expenseCategories = computed(() =>
 function parseThresholds(raw: string): number[] | null {
   const text = raw.trim();
   if (text === '') return [];
-  const values = text.split(',').map(part => part.trim()).filter(Boolean).map(Number);
+  const values = text.split(/[,，]/).map(part => part.trim()).filter(Boolean)
+    .map(part => Number(part.replace(/[%％]$/, '')));
   const unique = [...new Set(values)];
   if (unique.some(value => !Number.isSafeInteger(value) || value < 1 || value > 200) || unique.length > 5) return null;
   return unique.sort((a, b) => a - b);
@@ -48,6 +49,7 @@ function resetForm(): void {
 }
 
 async function submit(): Promise<void> {
+  if (saving.value) return;
   actionError.value = null;
   const amount = Number(formAmountYuan.value);
   if (!Number.isFinite(amount) || amount <= 0) { actionError.value = '请输入大于 0 的预算金额'; return; }
@@ -118,7 +120,7 @@ watch(() => props.categories, () => {
     <div class="switch-row">
       <label class="switch-label">
         <input type="checkbox" role="switch" :checked="hasThreshold(80)" @change="toggleThreshold(80, ($event.target as HTMLInputElement).checked)" />
-        <span>80% 提醒</span>
+        <span>80% 提前提醒</span>
       </label>
       <label class="switch-label">
         <input type="checkbox" role="switch" :checked="hasThreshold(100)" @change="toggleThreshold(100, ($event.target as HTMLInputElement).checked)" />
@@ -129,15 +131,16 @@ watch(() => props.categories, () => {
     <details class="threshold-details">
       <summary>自定义告警阈值（按需展开）</summary>
       <label class="field">
-        <span>告警阈值（%，留空不提醒）</span>
-        <input id="budget-thresholds" v-model="formThresholds" type="text" placeholder="80,100" />
+        <span>提醒阈值（%）</span>
+        <input id="budget-thresholds" v-model="formThresholds" type="text" aria-describedby="budget-threshold-help" />
       </label>
+      <p id="budget-threshold-help" class="field-help">多档用逗号分隔，留空关闭提醒。</p>
     </details>
 
     <p v-if="actionError" class="form-error" role="alert">{{ actionError }}</p>
     <div class="form-actions">
       <button type="submit" class="btn btn-primary" :disabled="saving">{{ saving ? '保存中…' : editing === null ? '新增预算' : '保存修改' }}</button>
-      <button type="button" class="btn" @click="cancel">取消</button>
+      <button type="button" class="btn" :disabled="saving" @click="cancel">取消</button>
     </div>
   </form>
 </template>
@@ -153,6 +156,7 @@ watch(() => props.categories, () => {
 .switch-label input { width: 1.25rem; height: 1.25rem; accent-color: var(--color-primary); }
 .threshold-details { border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
 .threshold-details summary { cursor: pointer; min-height: var(--size-touch); display: flex; align-items: center; font-size: var(--text-sm); }
+.field-help { margin: var(--space-2) 0 0; color: var(--color-text-muted); font-size: var(--text-sm); }
 .form-error { margin: 0; color: var(--color-danger); font-size: var(--text-sm); }
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 .btn { min-height: var(--size-touch); padding: var(--space-2) var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); font: inherit; font-size: var(--text-sm); cursor: pointer; }

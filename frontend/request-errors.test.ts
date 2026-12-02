@@ -19,6 +19,16 @@ it('204 空响应直接返回，不按 JSON 解析报 INVALID_RESPONSE', async (
   await expect(request('/api/categories/14')).resolves.toBeUndefined();
 });
 
+it('无请求体的预算删除不声明 JSON 请求体', async () => {
+  const client = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', client);
+
+  await request('/api/budgets/14', { method: 'DELETE' });
+
+  const headers = new Headers(client.mock.calls[0]?.[1].headers);
+  expect(headers.has('Content-Type')).toBe(false);
+});
+
 it('M2 真正返回 INVALID_BATCH 时保留其业务码和字段', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: {
     code: 'INVALID_BATCH', message: '缺少发送时间', field: 'sentAt',

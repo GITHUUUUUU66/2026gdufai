@@ -165,3 +165,74 @@ it('BudgetView 使用 dialog 弹窗控制表单显隐，且 BudgetForm 支持 80
     mounted.unmount();
   }
 });
++
+it('展示默认阈值含义，接受手机输入的逗号和百分号，留空关闭提醒', async () => {
+  const mounted = mountUi(BudgetForm, { month: '2026-11', categories, editing: null });
+  try {
+    const help = visibleText(findNode(mounted.root, 'budget-threshold-help'));
+    expect(visibleText(mounted.root)).toContain('80% 提前提醒');
+    expect(visibleText(mounted.root)).toContain('100% 用完提醒');
+    expect(help).toContain('留空关闭提醒');
+    const form = allNodes(mounted.root).find((node) => node.kind === 'form')!;
+    await dispatch(findNode(mounted.root, 'budget-amount'), 'input', '100.00');
+    await dispatch(findNode(mounted.root, 'budget-thresholds'), 'input', '100%，80％');
+    await dispatch(form, 'submit');
+    expect(putBudget).toHaveBeenLastCalledWith(expect.objectContaining({ alertThresholds: [80, 100] }));
+
+    await dispatch(findNode(mounted.root, 'budget-amount'), 'input', '100.00');
+    await dispatch(findNode(mounted.root, 'budget-thresholds'), 'input', '');
+    await dispatch(form, 'submit');
+    expect(putBudget).toHaveBeenLastCalledWith(expect.objectContaining({ alertThresholds: [] }));
+  } finally {
+    mounted.unmount();
+  }
+});
+
+it('预算刚好用完与超出预算分别显示对应状态', async () => {
+  vi.mocked(getBudgets).mockResolvedValue([
+    { ...novemberBudget, spentCents: 150000, remainingCents: 0, usageRatio: 1, level: 'over' },
+    { ...novemberBudget, id: 12, scope: 'category', category: { id: 1, name: '餐饮' },
+      spentCents: 150001, remainingCents: -1, usageRatio: 1, level: 'over' },
+  ]);
+  const mounted = mountUi(BudgetView, {});
+  try {
+    await settle();
+    const cards = allNodes(mounted.root).filter((node) => node.kind === 'article');
+    expect(visibleText(cards[0]!)).toContain('预算已用完');
+    expect(visibleText(cards[1]!)).toContain('已超支');
+    expect(visibleText(cards[1]!)).toContain('超出');
+  } finally {
+    mounted.unmount();
+  }
+});
+
+it('快速切换月份时忽略上一月份迟到的预算列表', async () => {
+  const older = Promise.withResolvers<BudgetItem[]>();
+  const newer = Promise.withResolvers<BudgetItem[]>();
+  vi.mocked(getBudgets).mockImplementation(async (month) => {
+    if (month === '2029-01') return older.promise;
+    if (month === '2029-02') return newer.promise;
+    return [];
+  });
+  const mounted = mountUi(BudgetView, {});
+  try {
+    await settle();
+    const monthInput = findNode(mounted.root, 'budget-month-input');
+    await dispatch(monthInput, 'input', '2029-01');
+    const olderChange = dispatch(monthInput, 'change');
+    await dispatch(monthInput, 'input', '2029-02');
+    const newerChange = dispatch(monthInput, 'change');
+    newer.resolve([]);
+    await newerChange;
+    await settle();
+    older.resolve([novemberBudget]);
+    await olderChange;
+    await settle();
+    expect(visibleText(mounted.root)).toContain('该月份暂未设置预算');
+    expect(allNodes(mounted.root).some((node) => node.kind === 'article')).toBe(false);
+  } finally {
+    older.resolve([]);
+    newer.resolve([]);
+    mounted.unmount();
+  }
+});
