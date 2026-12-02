@@ -15,7 +15,7 @@ export async function registerFrontend(app: FastifyInstance, root: string): Prom
       response.setHeader('Cache-Control', immutable ? 'public, max-age=31536000, immutable' : 'no-cache');
     }
   });
-  for (const path of ['/transactions', '/stats', '/budget']) {
+  for (const path of ['/capture', '/transactions', '/stats', '/budget', '/assistant']) {
     app.get(path, (_request, reply) => reply.sendFile('index.html'));
   }
 }

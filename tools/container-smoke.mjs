@@ -8,7 +8,7 @@ const compose = (...args) => {
   const result = spawnSync('docker', ['compose', ...args], { stdio: 'inherit' });
   assert.equal(result.status, 0, `docker compose ${args[0]} failed`);
 };
-for (const path of ['/', '/stats', '/transactions', '/budget']) {
+for (const path of ['/', '/capture', '/stats', '/transactions', '/budget', '/assistant']) {
   const response = await fetch(`${origin}${path}`, { signal: AbortSignal.timeout(5000) });
   assert.equal(response.status, 200, path);
   assert.match(response.headers.get('content-type'), /text\/html/);

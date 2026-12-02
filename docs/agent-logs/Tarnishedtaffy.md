@@ -207,3 +207,19 @@
 - **人工审核**：待审核
 - **遗留问题**：#73 需合入后用 base 为功能分支的测试 PR 确认检查出现再关闭；#6 / #7 需 M1 负责人在有效密钥环境完成语音与追问的端到端验收
 
+### LOG-Tarnishedtaffy-20261202-02
+
+- **时间**：2026-12-02 10:59（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：infra / `fix/infra-spa-fallback` / #85（PR 待建）
+- **任务**：补齐 `/capture`、`/assistant` 的生产 SPA 回退，并按 #79 锁定的顺序先于 #84 合入
+- **关键提示词**：「#85 #84 是让你写代码，你负责搞完」「先分析任务实现进程，然后就开始实现」
+- **代理做了什么**：
+  - `backend/src/frontend.ts`：SPA 回退数组加入 `/capture`、`/assistant`，与 #84 新增的 Vue Router 路径对齐
+  - `backend/test/infra/frontend.test.ts`：路由级测试增加两条路径的 200、`text/html` 与 `no-cache` 断言
+  - `tools/container-smoke.mjs`：容器 smoke 路由清单加入 `/capture`、`/assistant`
+- **决策**：#85 保持独立小 PR，不并入 #84，也不触碰 `components/cosmos/*`、`TransactionsGalaxyView`、`HomeCosmos`、`RecordingStarCanvas` 或 Canvas 渲染代码；只改后端回退与 smoke 覆盖
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 全绿；`pnpm -r test` 通过（backend 364 项）；`VITE_USE_MOCK=false pnpm --filter frontend build` 成功
+- **人工审核**：待审核
+- **遗留问题**：容器 smoke 需在 CI 的 Docker 环境确认；#84 需在 #85 合入后按 #79 顺序合并，星图/Canvas 不动
+

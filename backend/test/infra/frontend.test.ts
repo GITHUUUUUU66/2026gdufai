@@ -24,7 +24,7 @@ describe('生产前端托管', () => {
     app.get('/api/fixture', () => ({ ok: true }));
     await registerFrontend(app, root);
 
-    for (const url of ['/', '/transactions', '/stats?month=2026-11', '/budget']) {
+    for (const url of ['/', '/capture', '/transactions', '/stats?month=2026-11', '/budget', '/assistant']) {
       const response = await app.inject(url);
       expect(response.statusCode).toBe(200);
       expect(response.headers['content-type']).toContain('text/html');
