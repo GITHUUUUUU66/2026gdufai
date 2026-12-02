@@ -21,8 +21,9 @@ function selectFiles(event: Event): void {
 </template>
 
 <style scoped>
-.attachment-entry { padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
-h2 { margin: 0 0 var(--space-2); font-size: var(--text-lg); }
-label, input { display: block; margin: var(--space-2) 0; }
-p, li { font-size: var(--text-sm); color: var(--color-text-muted); overflow-wrap: anywhere; }
+.attachment-entry { padding: var(--space-4); background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); display: flex; flex-direction: column; gap: var(--space-2); }
+h2 { margin: 0; font-size: var(--text-lg); }
+label { font-size: var(--text-sm); }
+input { max-width: 100%; min-width: 0; min-height: var(--size-touch); padding: var(--space-2); font-size: var(--text-base); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); }
+p, li { margin: 0; font-size: var(--text-sm); color: var(--color-text-muted); overflow-wrap: anywhere; }
 </style>

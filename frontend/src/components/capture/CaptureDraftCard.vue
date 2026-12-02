@@ -15,7 +15,6 @@ const fieldErrors = ref<Partial<Record<CaptureEditableField, string>>>({});
 const statusText = { confirmed: '已入库', pending_followup: '待追问', duplicate: '已记过，沿用原账单', rejected: '已放弃处理' };
 const editable = computed(() => !props.locked && (!props.row.result || props.row.result.status === 'pending_followup'));
 
-/** 已核对的外部补丁替换该字段的无效输入，其他字段的校验错误继续阻止确认。 */
 function syncField<T extends string | null>(
   field: CaptureEditableField,
   input: Ref<T>,
@@ -42,21 +41,12 @@ watch([
 ], ([id, nextAmount, nextMerchant, nextTime, nextDirection], previous) => {
   const reset = id !== previous?.[0];
   if (reset) { fieldErrors.value = {}; error.value = null; }
-  if (reset || nextAmount !== previous[1]) {
-    syncField('amount', amount, nextAmount, nextAmount === null ? '' : String(nextAmount), reset);
-  }
-  if (reset || nextMerchant !== previous[2]) {
-    syncField('merchant', merchant, nextMerchant, nextMerchant ?? '', reset);
-  }
-  if (reset || nextTime !== previous[3]) {
-    syncField('occurredAt', occurredAt, nextTime, nextTime?.slice(0, 19) ?? '', reset);
-  }
-  if (reset || nextDirection !== previous[4]) {
-    syncField('direction', direction, nextDirection, nextDirection, reset);
-  }
+  if (reset || nextAmount !== previous[1]) syncField('amount', amount, nextAmount, nextAmount === null ? '' : String(nextAmount), reset);
+  if (reset || nextMerchant !== previous[2]) syncField('merchant', merchant, nextMerchant, nextMerchant ?? '', reset);
+  if (reset || nextTime !== previous[3]) syncField('occurredAt', occurredAt, nextTime, nextTime?.slice(0, 19) ?? '', reset);
+  if (reset || nextDirection !== previous[4]) syncField('direction', direction, nextDirection, nextDirection, reset);
 }, { immediate: true });
 
-/** 表单格式错误时阻止确认；空字段仍保留 null，业务判断由 M2 完成。 */
 function change(field: CaptureEditableField): void {
   const value = { amount: amount.value, merchant: merchant.value, occurredAt: occurredAt.value, direction: direction.value }[field];
   const parsed = parseCaptureEdit(field, value);
@@ -70,7 +60,10 @@ function change(field: CaptureEditableField): void {
 <template>
   <article class="draft-card" :aria-labelledby="`draft-title-${index}`">
     <h2 :id="`draft-title-${index}`">第 {{ index + 1 }} 条 · {{ row.result ? statusText[row.result.status] : '待确认草稿' }}</h2>
-    <p class="source">原始文本：{{ row.record.rawText }}（{{ row.record.modality === 'text' ? '文字' : row.record.modality === 'voice' ? '语音' : '图片' }}）</p>
+    <details class="source-details">
+      <summary>查看原始输入</summary>
+      <p class="source">原始文本：{{ row.record.rawText }}（{{ row.record.modality === 'text' ? '文字' : row.record.modality === 'voice' ? '语音' : '图片' }}）</p>
+    </details>
     <fieldset :disabled="!editable">
       <legend class="sr-only">核对第 {{ index + 1 }} 条记录</legend>
       <div class="fields">
@@ -105,16 +98,17 @@ function change(field: CaptureEditableField): void {
 </template>
 
 <style scoped>
-.draft-card { padding: var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
-h2 { margin: 0 0 var(--space-2); font-size: var(--text-lg); }
-.source { color: var(--color-text-muted); overflow-wrap: anywhere; }
+.draft-card { padding: var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); display: flex; flex-direction: column; gap: var(--space-2); }
+h2 { margin: 0; font-size: var(--text-lg); }
+.source-details summary { cursor: pointer; min-height: var(--size-touch); display: flex; align-items: center; font-size: var(--text-xs); color: var(--color-text-muted); }
+.source { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--color-text-muted); overflow-wrap: anywhere; }
 fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 label { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); }
-input, select { padding: var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); font: inherit; min-width: 0; }
-.error, .blocking { color: var(--color-danger); }
+input, select { min-height: var(--size-touch); padding: var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); font-family: inherit; font-size: var(--text-base); min-width: 0; background: var(--color-surface); }
+.error, .blocking { color: var(--color-danger); margin: 0; font-size: var(--text-sm); }
 .warning { color: var(--color-warning); }
-.receipt { margin-top: var(--space-3); }
+.receipt { margin-top: var(--space-1); font-size: var(--text-sm); }
 .receipt p { margin: var(--space-1) 0; }
 @media (max-width: 600px) { .fields { grid-template-columns: 1fr; } }
 </style>

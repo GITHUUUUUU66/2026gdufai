@@ -4,7 +4,7 @@ import { getStats } from './src/api/index';
 import { mockGetStats } from './src/mock/stats';
 import type { StatsResponse } from './src/types/contract';
 import StatsView from './src/views/StatsView.vue';
-import { dispatch, findNode, mountUi, visibleText } from './test-support/app-renderer';
+import { allNodes, dispatch, findNode, mountUi, visibleText } from './test-support/app-renderer';
 
 vi.mock('./src/api/index', async importOriginal => ({
   ...(await importOriginal<typeof import('./src/api/index')>()),
@@ -57,6 +57,28 @@ it('统计页请求类别拆分并显示每个时段的类别金额和占比', a
     expect(visibleText(mounted.root)).toContain('测试餐饮');
     expect(visibleText(mounted.root)).toContain('36.00');
     expect(visibleText(mounted.root)).toContain('75%');
+  } finally {
+    mounted.unmount();
+  }
+});
+
+it('默认展示分类面板，切换分段控件至趋势时渲染柱图并切回分类', async () => {
+  const sample = mockGetStats({ dimension: 'recent7' });
+  vi.mocked(getStats).mockResolvedValue({ ...sample, meta: { ...sample.meta, isEmpty: false } });
+  const mounted = mountUi(StatsView, {});
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await nextTick();
+    expect(visibleText(mounted.root)).toContain('分类支出');
+
+    const trendRadio = allNodes(mounted.root).find(node => node.kind === 'input' && node.props.value === 'trend')!;
+    const catRadio = allNodes(mounted.root).find(node => node.kind === 'input' && node.props.value === 'category')!;
+    await dispatch(trendRadio, 'change');
+    expect(visibleText(mounted.root)).not.toContain('分类支出');
+    expect(allNodes(mounted.root).some(node => typeof node.props.class === 'string' && node.props.class.includes('bar-label'))).toBe(true);
+
+    await dispatch(catRadio, 'change');
+    expect(visibleText(mounted.root)).toContain('分类支出');
   } finally {
     mounted.unmount();
   }

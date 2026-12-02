@@ -52,7 +52,7 @@ it('API stub 验证 App 身份、401 令牌修正后原批次重试及图片/语
     const firstBatch = JSON.parse(String(client.mock.calls[0]![1]?.body)) as ImportBatch;
     expect(firstBatch.records[0]).toMatchObject({ userId: 'u_001', amount: 24.5, sourceRef: null });
     const firstKey = firstBatch.records[0]!.idempotencyKey;
-    await mounted.router.push('/stats'); await mounted.router.push('/'); await nextTick();
+    await mounted.router.push('/stats'); await mounted.router.push('/capture'); await nextTick();
     mounted.view.value!.acceptDrafts([
       { rawText: '演示语音：午饭 18.5 元', amount: 18.5, merchant: null, direction: 'expense',
         occurredAt: '2026-11-17T12:00:00+08:00', modality: 'voice', sourceRef: 'uploads/2026/11/recognized.webm', confidence: 0.9 },

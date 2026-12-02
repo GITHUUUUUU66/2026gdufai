@@ -25,6 +25,20 @@ withDefaults(
 .skeleton-row {
   height: var(--size-skeleton-lg);
   border-radius: var(--radius-md);
-  background-color: var(--color-surface-muted);
+  background: linear-gradient(90deg, var(--color-surface-muted) 25%, var(--color-surface) 50%, var(--color-surface-muted) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-row {
+    animation: none;
+    background: var(--color-surface-muted);
+  }
 }
 </style>

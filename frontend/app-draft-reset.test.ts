@@ -17,7 +17,7 @@ it('未提交草稿重新填写会清除共享状态，切页返回后旧草稿�
     const reset = allNodes(app.root).find(node => node.kind === 'button' && visibleText(node).trim() === '重新填写')!;
     await dispatch(reset, 'click');
     expect(findNode(app.root, 'cap-raw').value).toBe('');
-    await app.router.push('/stats'); await app.router.push('/'); await nextTick();
+    await app.router.push('/stats'); await app.router.push('/capture'); await nextTick();
     expect(visibleText(app.root)).toContain('准备文字草稿');
     expect(visibleText(app.root)).not.toContain('虚构旧草稿：不应再次出现');
     expect(findNode(app.root, 'cap-raw').value).toBe('');

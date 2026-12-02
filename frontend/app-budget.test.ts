@@ -140,3 +140,28 @@ it('mock 预算按 key 幂等覆盖并可删除', () => {
   mockDeleteBudget(second.id);
   expect(mockGetBudgets('2030-01')).toEqual([]);
 });
+
+it('BudgetView 使用 dialog 弹窗控制表单显隐，且 BudgetForm 支持 80/100 快捷开关与预算文案', async () => {
+  const mounted = mountUi(BudgetView, {});
+  try {
+    await settle();
+    const monthInput = findNode(mounted.root, 'budget-month-input');
+    await dispatch(monthInput, 'input', '2026-11');
+    await dispatch(monthInput, 'change');
+    await settle();
+    const dialog = allNodes(mounted.root).find(node => node.kind === 'dialog')!;
+    expect(dialog.props.open).toBe(false);
+    expect(visibleText(mounted.root)).toContain('预算：');
+    expect(visibleText(mounted.root)).not.toContain('限额：');
+
+    await dispatch(buttonByText(mounted.root, '新增预算'), 'click');
+    expect(dialog.props.open).toBe(true);
+
+    const switches = allNodes(mounted.root).filter(node => node.kind === 'input' && node.props.role === 'switch');
+    expect(switches).toHaveLength(2);
+    await dispatch(buttonByText(mounted.root, '取消'), 'click');
+    expect(dialog.props.open).toBe(false);
+  } finally {
+    mounted.unmount();
+  }
+});

@@ -4,15 +4,15 @@ import type { BudgetLevel } from '../types/contract';
 
 const props = defineProps<{
   level: BudgetLevel;
+  usageRatio?: number;
 }>();
 
-const labelMap: Record<BudgetLevel, string> = {
-  normal: '正常',
-  near: '接近上限',
-  over: '已超支',
-};
-
-const label = computed(() => labelMap[props.level]);
+const label = computed(() => {
+  if (props.level === 'normal') return '正常';
+  if (props.level === 'near') return '接近上限';
+  if (typeof props.usageRatio === 'number' && props.usageRatio === 1) return '已用完';
+  return '已超支';
+});
 </script>
 
 <template>
@@ -21,11 +21,13 @@ const label = computed(() => labelMap[props.level]);
 
 <style scoped>
 .badge {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-pill);
   font-size: var(--text-xs);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .level-normal {

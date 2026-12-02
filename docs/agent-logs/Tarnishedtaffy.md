@@ -207,6 +207,41 @@
 - **人工审核**：待审核
 - **遗留问题**：#73 需合入后用 base 为功能分支的测试 PR 确认检查出现再关闭；#6 / #7 需 M1 负责人在有效密钥环境完成语音与追问的端到端验收
 
+### LOG-Tarnishedtaffy-20261201-01
+
+- **时间**：2026-12-01 20:05（+08:00）
+- **工具/模型**：Antigravity / Gemini 4 Neon (High)
+- **模块 / 分支 / PR**：前端 UI 响应式改造 / `main` 工作区待建总 PR / 待建
+- **任务**：按前端 UI 响应式改造任务书与多轮审议定稿，完成品牌统一（「其喵理财助手」）、首页时钟导航、AI 助手对话子页、四大功能页响应式渐进披露与全套 5 视口截图归档
+- **关键提示词**：先完成 G0′ 实证回执（Q2/Q5 授权边界、Q3/Q4/Q6 书面自决、Z-1/Z-2/Z-3 定稿），再按 R1′→R6 逐轮改造并保留各轮测试日志与 320/390/768/1280/844×390 截图，不执行 git 写操作
+- **代理做了什么**：
+  - `frontend/src/styles/tokens.css`、`frontend/index.html`、`frontend/src/router/index.ts`、`frontend/src/App.vue`、`frontend/src/components/AppNav.vue`、`frontend/src/components/ApiAccessPanel.vue`：扩展响应式与无障碍 tokens、同源路由工厂 `createAppRouter`（6 路由）、单 DOM 响应式顶栏/底栏、单源 `v-model:open` + `existingProvider` 守卫的默认折叠 401 自动展开鉴权面板
+  - `frontend/src/views/HomeView.vue`、`frontend/src/components/HomeClockNav.vue`：新增纯 CSS 极光毛玻璃首页与 4 格时钟导航（`<600px` 2×2 等高网格，唯一主 CTA「开始记账」）
+  - `frontend/src/components/EmptyState.vue`、`LoadingSkeleton.vue`、`AmountText.vue`、`LevelBadge.vue`：升级通用组件与预算四态标签
+  - `frontend/src/views/TransactionsView.vue`、`BudgetView.vue` + `BudgetForm.vue`、`StatsView.vue` + `StatsCategoryPanel.vue` + `QueryPanel.vue`、`CaptureView.vue` + `capture/*`：完成账单明细折叠筛选、预算总览置顶与 `<dialog>` 表单、统计 KPI + 分类/趋势切换与 7 桶防溢出、记账单模态聚焦与 `CaptureConfirmDialogs.vue`
+  - `frontend/src/views/AssistantView.vue` + `frontend/src/components/AssistantCard.vue`：新增 AI 助手对话子页与流内查账/草稿卡
+  - 测试与交付：`frontend/test-support/app-renderer.ts` 升级、`app-runtime.test.ts` 与 `app-draft-reset.test.ts` 同步 `/capture`、新增 `app-nav.test.ts` / `app-home.test.ts` / `app-assistant.test.ts` 并扩展 `app-transactions-pagination.test.ts` / `app-budget.test.ts` / `app-stats-period.test.ts`；`README.md` 同步标题与路由；`screenshots/` 归档 6 页 × 5 视口截图、各轮实跑日志 `screenshots/{g0,r1,r2,r3,r4-1,r4-2,r4-3,r4-4,r5,r6}/run-log.txt`、30 组 CDP 视口溢出指标 `screenshots/metrics.txt`、UTF-8 终验原始输出 `screenshots/r6/final-verify-utf8.txt` 及品牌扫描说明 `screenshots/brand-audit.txt`
+- **决策**：Q3 确认撤回外部设计网站参考与视觉堆叠（严格遵守 `brief.md §4`）；Q4 确认严格遵守 `brief.md §5.3`（首页除顶栏外仅 1 主 CTA + 4 格时钟导航）；Q6 确定代 `Tarnishedtaffy` 写日志并在总 PR 中 `@mianyoubiaoqing` `@yukacezar569-blip` `@Z_Wen` `@huangsiting546`；P-3 保留已归档 `frontend-static/` 零触碰并在品牌扫描报告及总 PR 需求变更节书面声明
+- **验证**：`pnpm -r typecheck` 通过、`pnpm -r lint` 通过（覆盖 backend 与 packages/capture-flow，frontend 无 lint script 由 typecheck + `bugtest.test.ts` 覆盖）、`pnpm -r test` 全绿（backend 35 文件 364 项、frontend 25 文件 130 项）、`pnpm --filter frontend build` 通过；30 组视口实测 `overflow=false` 且 320px `/capture` 底部按钮与记账树均在底栏上方无遮挡
+- **人工审核**：待审核（所有改动保留在工作区，待人审核后统一提交总 PR）
+- **遗留问题**：无
+
+### LOG-Tarnishedtaffy-20261202-01
+
+- **时间**：2026-12-02 00:55（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：前端 / `feat/fe-cosmos-ui-redesign` / 待建
+- **任务**：按 hy4 阶段门审议补齐 B1/B3 测试门禁，并把 U0–P3 视觉改造、README 路由说明与个人日志纳入总 PR
+- **关键提示词**：「这个是含有日志的zip 你审议一下看一下怎么改然后就pr 到窗口里面」「只补测试门禁，后端部分交给 reviewer」
+- **代理做了什么**：
+  - `frontend/app-home.test.ts`：新增 Canvas 白名单静态门禁，递归扫描 `src/**/*.vue`，仅允许 `HomeCosmos.vue`、`TransactionsGalaxyStage.vue`、`RecordingStarCanvas.vue` 含 `<canvas>`，并断言三者均守卫 `typeof window === 'undefined'` 与 `.getContext`、且用 `onBeforeUnmount` 释放引擎
+  - `frontend/app-transactions-galaxy.test.ts`：新增账单星图测试，覆盖 `filterAndSortTransactions`、`stepTxId`、`buildCategorySegments`，以及检索/空检索/快捷范围/排序/类别重载与星图宿主事件
+  - `README.md`：同步品牌标题与 6 条前端路由；`docs/agent-logs/Tarnishedtaffy.md`：保留 20261201-01 会话记录，本条目补充门禁补齐与提交说明
+- **决策**：B1/B3 按审议要求补齐；B4（窄屏粒子数上限）属实现优化，留作后续；后端生产路由回退 `/capture`、`/assistant` 已知缺失，按约定不在本 PR 修改，交由 reviewer 处理；`screenshots/`、审议包文件不纳入版本库
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint`、`pnpm -r test`（backend 35 文件 364 项、frontend 26 文件 136 项）、`pnpm --filter frontend build` 全部通过
+- **人工审核**：待审核
+- **遗留问题**：后端 SPA 回退缺 `/capture` 与 `/assistant`，生产深链会 404，需 reviewer 补 `backend/src/frontend.ts` 与 `tools/container-smoke.mjs`；B4 窄屏粒子数上限未做
+
 ### LOG-Tarnishedtaffy-20261202-02
 
 - **时间**：2026-12-02 10:59（+08:00）

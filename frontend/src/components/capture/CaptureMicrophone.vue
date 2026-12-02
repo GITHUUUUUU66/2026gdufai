@@ -63,14 +63,10 @@ async function start(): Promise<void> {
     recording = { context };
     current = recording;
     phase.value = 'requesting';
-    // 在点击事件中唤醒音频上下文，避免由权限弹窗返回后丢失用户手势。
     const ready = context.resume();
     void ready.catch(() => {});
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    if (current !== recording) {
-      stream.getTracks().forEach(track => track.stop());
-      return;
-    }
+    if (current !== recording) { stream.getTracks().forEach(track => track.stop()); return; }
     recording.stream = stream;
     await Promise.all([ready, context.audioWorklet.addModule(processorUrl)]);
     if (current !== recording) return;
@@ -84,13 +80,9 @@ async function start(): Promise<void> {
     node.port.onmessage = ({ data }: MessageEvent<Int16Array>) => {
       if (current !== session) return;
       release(session);
-      if (data.length === 0) {
-        error.value = '没有录到音频，请检查麦克风后重试。';
-        return;
-      }
+      if (data.length === 0) { error.value = '没有录到音频，请检查麦克风后重试。'; return; }
       emit('recorded', microphoneWav(data, context.sampleRate));
     };
-    // 处理器只采集输入，输出保持静音，避免麦克风回放。
     context.createMediaStreamSource(stream).connect(node).connect(context.destination);
     phase.value = 'recording';
     session.timer = setTimeout(stop, maxSeconds * 1000);
@@ -106,14 +98,14 @@ async function start(): Promise<void> {
 
 <template>
   <div class="microphone">
-    <button v-if="phase === 'idle'" type="button" :disabled="disabled" @click="start">麦克风录音</button>
+    <button v-if="phase === 'idle'" type="button" class="mic-btn" :disabled="disabled" @click="start">麦克风录音</button>
     <template v-else-if="phase === 'recording'">
-      <button type="button" @click="stop">结束录音</button>
-      <button type="button" @click="release()">取消录音</button>
+      <button type="button" class="mic-btn mic-stop" @click="stop">结束录音</button>
+      <button type="button" class="mic-btn" @click="release()">取消录音</button>
       <span role="status">录音中，最长 {{ maxSeconds }} 秒</span>
     </template>
     <template v-else>
-      <button type="button" @click="release()">取消录音</button>
+      <button type="button" class="mic-btn" @click="release()">取消录音</button>
       <span role="status">{{ phase === 'requesting' ? '正在请求麦克风权限…' : '正在保存录音…' }}</span>
     </template>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -122,5 +114,7 @@ async function start(): Promise<void> {
 
 <style scoped>
 .microphone { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
-.microphone p { margin: 0; color: var(--color-danger); }
+.mic-btn { min-height: var(--size-touch); padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.mic-stop { color: var(--color-danger); border-color: var(--color-danger); }
+.microphone p { margin: 0; color: var(--color-danger); font-size: var(--text-sm); }
 </style>

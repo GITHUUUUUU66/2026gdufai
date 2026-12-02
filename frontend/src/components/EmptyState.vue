@@ -15,6 +15,9 @@ withDefaults(
   <section class="empty-box" role="status">
     <p class="empty-title">{{ title }}</p>
     <p class="empty-hint">{{ hint }}</p>
+    <div v-if="$slots.action" class="empty-action">
+      <slot name="action" />
+    </div>
   </section>
 </template>
 
@@ -25,10 +28,14 @@ withDefaults(
   background-color: var(--color-surface);
   border: var(--border-width) dashed var(--color-border);
   border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .empty-title {
-  margin: 0 0 var(--space-2);
+  margin: 0;
   font-weight: 600;
   font-size: var(--text-base);
   color: var(--color-text);
@@ -38,5 +45,9 @@ withDefaults(
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-text-muted);
+}
+
+.empty-action {
+  margin-top: var(--space-2);
 }
 </style>

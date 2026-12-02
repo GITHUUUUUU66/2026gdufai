@@ -1,143 +1,160 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { listTransactions } from '../api/index';
-import { useCategories } from '../composables/useCategories';
-import type { TransactionItem } from '../types/contract';
+import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
+import { routerKey } from 'vue-router';
 import { fmtDateTime } from '../utils/datetime';
 import AmountText from '../components/AmountText.vue';
 import EmptyState from '../components/EmptyState.vue';
 import LoadingSkeleton from '../components/LoadingSkeleton.vue';
+import TransactionsGalaxyStage from '../components/transactions/TransactionsGalaxyStage.vue';
+import TransactionsQueryToolbar, { type QuickScope } from '../components/transactions/TransactionsQueryToolbar.vue';
+import {
+  buildCategorySegments, ENTRY_LABELS, filterAndSortTransactions,
+  isSlashFocusEvent, scrollTxCard, SOURCE_LABELS, stepTxId, useTransactionsList,
+} from '../components/transactions/tx-query-helpers';
 
-const { categories, loadCategories } = useCategories();
-const selectedCategoryId = ref<number | null>(null);
-const selectedEntryType = ref<'all' | 'normal' | 'refund' | 'repayment'>('all');
-const items = ref<TransactionItem[]>([]);
-const nextCursor = ref<string | null>(null);
-const hasMore = ref(false);
-const loading = ref(false);
-const error = ref<string | null>(null);
-let latestRequestId = 0;
-const sourceLabels: Record<TransactionItem['sourceModality'], string> = {
-  text: '文字', voice: '语音', image: '图片',
+const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
+const router = inject(routerKey, null);
+const searchQuery = ref('');
+const quickScope = ref<QuickScope>('all');
+const sortMode = ref<'time' | 'amount'>('time');
+const focusedId = ref<string | null>(null);
+const hoveredId = ref<string | null>(null);
+const galaxyPaused = ref(false);
+const toolbarRef = ref<{ focusInput: () => void } | null>(null);
+
+const {
+  categories, loadCategories, selectedCategoryId, selectedEntryType,
+  filterOpen, filterSummary, items, hasMore, loading, error, fetchList,
+} = useTransactionsList(openAccessPanel, () => { focusedId.value = null; hoveredId.value = null; });
+
+const visibleItems = computed(() => filterAndSortTransactions(items.value, searchQuery.value, quickScope.value, sortMode.value));
+const matchedIds = computed(() => (searchQuery.value.trim() || quickScope.value !== 'all') ? visibleItems.value.map(t => t.id) : null);
+const categorySegments = computed(() => buildCategorySegments(items.value));
+
+const inspectTxRow = (id: string | null) => { focusedId.value = id; scrollTxCard(id); };
+const stepActive = (delta: -1 | 1) => { focusedId.value = stepTxId(visibleItems.value, focusedId.value, delta); };
+const confirmActiveRow = () => { const target = focusedId.value ?? visibleItems.value[0]?.id ?? null; if (target) inspectTxRow(target); };
+const onRowToggle = (id: string, ev: Event) => {
+  if ((ev.target as { open?: boolean } | null)?.open) focusedId.value = id;
+  else if (focusedId.value === id) focusedId.value = null;
 };
-const entryLabels = { normal: '普通收支', refund: '退款', repayment: '还款' };
-
-async function fetchList(reset = true): Promise<void> {
-  if (!reset && (loading.value || !hasMore.value || nextCursor.value === null)) return;
-
-  const requestId = ++latestRequestId;
-  const cursor = reset ? null : nextCursor.value;
-  if (reset) {
-    items.value = [];
-    nextCursor.value = null;
-    hasMore.value = false;
-  }
-  loading.value = true;
-  error.value = null;
-  try {
-    const res = await listTransactions({
-      cursor,
-      limit: 10,
-      categoryId: selectedCategoryId.value,
-      entryType: selectedEntryType.value,
-    });
-    if (requestId !== latestRequestId) return;
-    items.value = reset ? res.items : [...items.value, ...res.items];
-    nextCursor.value = res.page.nextCursor;
-    hasMore.value = res.page.hasMore;
-  } catch (err: unknown) {
-    if (requestId !== latestRequestId) return;
-    error.value = err instanceof Error ? err.message : '加载账单失败';
-  } finally {
-    if (requestId === latestRequestId) loading.value = false;
-  }
-}
+const pickCategory = (id: number | null) => { selectedCategoryId.value = id; void fetchList(true); };
+const onKeySlash = (e: KeyboardEvent) => { if (isSlashFocusEvent(e)) { e.preventDefault(); toolbarRef.value?.focusInput(); } };
 
 onMounted(() => {
-  void loadCategories();
-  void fetchList(true);
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') galaxyPaused.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('keydown', onKeySlash);
+  void loadCategories(); void fetchList(true);
 });
+onBeforeUnmount(() => { if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('keydown', onKeySlash); });
 </script>
 
 <template>
   <section class="page">
     <div class="toolbar">
       <h1 class="title">账单明细</h1>
-      <div class="filter">
-        <label for="tx-entry-select">记录类型</label>
+      <button type="button" class="filter-toggle" :aria-expanded="filterOpen" aria-controls="tx-filter-panel" @click="filterOpen = !filterOpen">
+        筛选 · {{ filterSummary }}
+      </button>
+    </div>
+    <div id="tx-filter-panel" class="filter" :hidden="!filterOpen">
+      <label class="field">
+        <span>记录类型</span>
         <select id="tx-entry-select" v-model="selectedEntryType" @change="fetchList(true)">
-          <option value="all">全部（含退款/还款）</option>
-          <option value="normal">仅正常</option>
-          <option value="refund">退款</option>
-          <option value="repayment">还款</option>
+          <option value="all">全部（含退款/还款）</option><option value="normal">仅正常</option>
+          <option value="refund">退款</option><option value="repayment">还款</option>
         </select>
-        <label for="tx-cat-select">按类别筛选</label>
+      </label>
+      <label class="field">
+        <span>按类别筛选</span>
         <select id="tx-cat-select" v-model="selectedCategoryId" @change="fetchList(true)">
           <option :value="null">全部类别</option>
           <option v-for="cat in categories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
         </select>
-      </div>
+      </label>
     </div>
-
+    <p class="count-status" role="status">已加载 {{ items.length }} 笔</p>
     <LoadingSkeleton v-if="loading && items.length === 0" :rows="4" />
     <div v-else-if="error && items.length === 0" class="alert-error" role="alert">
-      <span>{{ error }}</span>
-      <button type="button" class="btn" @click="fetchList(true)">重试</button>
+      <span>{{ error }}</span><button type="button" class="btn" @click="fetchList(true)">重试</button>
     </div>
-    <EmptyState v-else-if="items.length === 0" title="暂无账单明细" hint="去智能记账页录入第一笔收支吧" />
-    <div v-else class="list">
-      <details v-for="tx in items" :key="tx.id" class="tx-card">
-        <summary class="tx-summary">
-          <span class="tx-main">
-            <span class="cat-pill" :style="{ '--cat-color': tx.category?.color ?? '#6B7280' }">{{ tx.category?.name ?? '未分类' }}</span>
-            <span v-if="tx.entryType && tx.entryType !== 'normal'" class="neutral-badge">不计收支{{ tx.settledAt ? ' · 已结清' : '' }}</span>
-            <strong>{{ tx.merchant ?? '—' }}</strong>
-          </span>
-          <span class="tx-meta">
-            <span class="time">{{ fmtDateTime(tx.occurredAt) }}</span>
-            <AmountText :cents="tx.amountCents" :direction="tx.direction" />
-            <span class="chevron" aria-hidden="true"></span>
-          </span>
-        </summary>
-        <dl class="tx-details">
-          <div><dt>商户</dt><dd>{{ tx.merchant ?? '—' }}</dd></div>
-          <div><dt>发生时间</dt><dd>{{ fmtDateTime(tx.occurredAt) }}</dd></div>
-          <div><dt>金额</dt><dd><AmountText :cents="tx.amountCents" :direction="tx.direction" /></dd></div>
-          <div><dt>分类</dt><dd>{{ tx.category?.name ?? '未分类' }}</dd></div>
-          <div><dt>账单类型</dt><dd>{{ entryLabels[tx.entryType ?? 'normal'] }}</dd></div>
-          <div><dt>录入方式</dt><dd>{{ sourceLabels[tx.sourceModality] ?? '—' }}</dd></div>
-          <div v-if="tx.settledAt"><dt>结清时间</dt><dd>{{ fmtDateTime(tx.settledAt) }}</dd></div>
-        </dl>
-      </details>
-      <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
-      <button v-if="hasMore" type="button" class="btn" :disabled="loading" @click="fetchList(false)">
-        {{ loading ? '加载中...' : error ? '重试加载更多' : '加载更多' }}
-      </button>
+    <EmptyState v-else-if="items.length === 0" title="暂无账单明细" hint="前往智能记账录入第一笔收支吧">
+      <template #action><a href="/capture" class="btn-primary" @click.prevent="router?.push('/capture')">去智能记账</a></template>
+    </EmptyState>
+    <div v-else class="workspace">
+      <div class="list-pane">
+        <TransactionsQueryToolbar
+          ref="toolbarRef" :query="searchQuery" :quick-scope="quickScope" :sort-mode="sortMode"
+          :total-count="items.length" :matched-count="visibleItems.length" :segments="categorySegments" :active-cat-id="selectedCategoryId"
+          @update:query="searchQuery = $event" @update:quick-scope="quickScope = $event"
+          @toggle-sort="sortMode = sortMode === 'time' ? 'amount' : 'time'" @pick-category="pickCategory"
+          @step="stepActive" @confirm-active="confirmActiveRow"
+        />
+        <div v-if="visibleItems.length === 0" class="empty-search">
+          <span>当前检索条件下没有匹配账单。</span>
+          <button type="button" class="btn" @click="searchQuery = ''; quickScope = 'all'">清空检索</button>
+        </div>
+        <div v-else class="list">
+          <details v-for="tx in visibleItems" :key="tx.id" :data-tx-id="tx.id" :open="focusedId === tx.id ? true : undefined"
+            name="tx-row" class="tx-card" :class="{ 'is-active': focusedId === tx.id, 'is-hovered': hoveredId === tx.id }"
+            @mouseenter="hoveredId = tx.id" @mouseleave="hoveredId = hoveredId === tx.id ? null : hoveredId" @toggle="onRowToggle(tx.id, $event)">
+            <summary class="tx-summary">
+              <span class="tx-main">
+                <span class="cat-pill" :style="{ '--cat-color': tx.category?.color ?? 'var(--color-cat-fallback)' }">{{ tx.category?.name ?? '未分类' }}</span>
+                <span v-if="tx.entryType && tx.entryType !== 'normal'" class="neutral-badge">不计收支{{ tx.settledAt ? ' · 已结清' : '' }}</span>
+                <strong>{{ tx.merchant ?? '—' }}</strong>
+              </span>
+              <span class="tx-meta"><span class="time">{{ tx.occurredDate }}</span><AmountText :cents="tx.amountCents" :direction="tx.direction" /><span class="chevron" aria-hidden="true"></span></span>
+            </summary>
+            <dl class="tx-details">
+              <div><dt>账单类型</dt><dd>{{ ENTRY_LABELS[tx.entryType ?? 'normal'] }}</dd></div>
+              <div><dt>录入方式</dt><dd>{{ SOURCE_LABELS[tx.sourceModality] ?? '—' }}</dd></div>
+              <div><dt>发生时间</dt><dd>{{ fmtDateTime(tx.occurredAt) }}</dd></div>
+              <div v-if="tx.settledAt"><dt>结清时间</dt><dd>{{ fmtDateTime(tx.settledAt) }}</dd></div>
+            </dl>
+          </details>
+        </div>
+        <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
+        <button v-if="hasMore" type="button" class="btn" :disabled="loading" @click="fetchList(false)">
+          {{ loading ? '加载中...' : error ? '重试加载更多' : '加载更多' }}
+        </button>
+      </div>
+      <div class="galaxy-pane">
+        <TransactionsGalaxyStage :items="items" :matched-ids="matchedIds" :focused-id="focusedId" :hovered-id="hoveredId" :paused="galaxyPaused"
+          @select="inspectTxRow" @hover="hoveredId = $event" @toggle-pause="galaxyPaused = !galaxyPaused" @inspect-list="inspectTxRow" />
+      </div>
     </div>
   </section>
 </template>
 
 <style scoped>
-.page { display: flex; flex-direction: column; gap: var(--space-4); }
-.toolbar { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
-.title { margin: 0; font-size: var(--text-xl); }
-.filter { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
-.filter select { padding: var(--space-1) var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); }
-.list { display: flex; flex-direction: column; gap: var(--space-3); }
-.tx-card { background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); }
-.tx-summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: inherit; list-style: none; cursor: pointer; }
+.page, .list-pane { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.title { margin: 0; font-size: var(--text-xl); color: var(--cosmos-lunar); }
+.filter-toggle, .btn { min-height: var(--size-touch); padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: var(--cosmos-glass-fill); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-sm); cursor: pointer; align-self: center; }
+.filter { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--space-3); padding: var(--space-3); background: var(--cosmos-glass-fill); border: var(--border-width) solid var(--cosmos-glass-edge-spec); border-radius: var(--radius-md); backdrop-filter: blur(var(--cosmos-glass-blur)); }
+.filter[hidden] { display: none; }
+.field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--cosmos-slate); }
+.field select { min-height: var(--size-touch); min-width: 0; padding: var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); font-family: inherit; font-size: var(--text-base); background: var(--cosmos-deep); color: var(--cosmos-lunar); }
+.count-status, .time, .tx-details dt { margin: 0; font-size: var(--text-xs); color: var(--color-text-muted); }
+.workspace { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.galaxy-pane { position: sticky; top: var(--space-4); min-width: 0; }
+.list { display: flex; flex-direction: column; gap: var(--space-2); }
+.tx-card { background: var(--cosmos-glass-fill); border: var(--border-width) solid var(--color-border); border-left: 3px solid transparent; border-radius: var(--radius-md); transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease; }
+.tx-card.is-hovered, .tx-card.is-active { background: var(--color-primary-soft); border-left-color: var(--cosmos-ice); border-color: rgba(199, 231, 255, 0.28); }
+.tx-summary { min-height: var(--size-touch); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-3); border-radius: inherit; list-style: none; cursor: pointer; }
 .tx-summary::-webkit-details-marker { display: none; }
-.tx-main, .tx-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-width: 0; }
+.tx-main, .tx-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.tx-meta { margin-left: auto; }
 .tx-main strong, .tx-details dd { overflow-wrap: anywhere; }
-.chevron { border: solid currentColor; border-width: 0 1px 1px 0; width: 0.5em; height: 0.5em; transform: rotate(45deg); }
+.chevron { border: solid currentColor; border-width: 0 1px 1px 0; width: 0.5em; height: 0.5em; transform: rotate(45deg); transition: transform var(--motion-fast) ease; }
 .tx-card[open] .chevron { transform: rotate(225deg); }
-.tx-details { margin: 0; padding: var(--space-3) var(--space-4); border-top: var(--border-width) solid var(--color-border); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--space-3); }
-.tx-details dt { color: var(--color-text-muted); font-size: var(--text-xs); }
-.tx-details dd { margin: var(--space-1) 0 0; }
-.cat-pill { padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); font-size: var(--text-xs); background-color: var(--cat-color, var(--color-cat-fallback)); color: var(--color-primary-contrast); }
+.tx-details { margin: 0; padding: var(--space-3); border-top: var(--border-width) solid var(--color-border); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--space-3); }
+.tx-details dd { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+.cat-pill { padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); font-size: var(--text-xs); background-color: var(--cat-color, var(--color-cat-fallback)); color: var(--color-primary-contrast); font-weight: 600; }
 .neutral-badge { padding: var(--space-1) var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-pill); font-size: var(--text-xs); color: var(--color-text-muted); white-space: nowrap; }
-.time { font-size: var(--text-xs); color: var(--color-text-muted); }
-.btn { align-self: center; padding: var(--space-2) var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); cursor: pointer; }
-.alert-error { padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-danger-bg); color: var(--color-danger); display: flex; justify-content: space-between; align-items: center; }
-@media (max-width: 600px) { .toolbar, .filter { flex-wrap: wrap; } }
+.btn-primary { display: inline-flex; align-items: center; justify-content: center; min-height: var(--size-touch); padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); background: var(--color-primary); color: var(--color-primary-contrast); text-decoration: none; font-size: var(--text-sm); font-weight: 600; }
+.empty-search, .alert-error { padding: var(--space-3); border-radius: var(--radius-md); background: var(--cosmos-glass-fill); border: var(--border-width) solid var(--color-border); color: var(--cosmos-slate); display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.alert-error { background: var(--color-danger-bg); color: var(--color-danger); }
+@media (max-width: 899px) { .workspace { grid-template-columns: 1fr; } .galaxy-pane { position: static; order: -1; } }
 </style>

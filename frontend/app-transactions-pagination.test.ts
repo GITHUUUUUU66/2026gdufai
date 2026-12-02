@@ -108,3 +108,19 @@ it('每条列表账单都可展开查看来源、时间和记录类型', async (
     mounted.unmount();
   }
 });
+
+it('筛选面板默认折叠并展示当前摘要与已加载笔数，空状态提供智能记账入口', async () => {
+  list.mockResolvedValueOnce({ ...base, items: [], page: { limit: 10, hasMore: false, nextCursor: null } });
+  const mounted = mountUi(TransactionsView, {});
+  try {
+    await settle();
+    const toggle = allNodes(mounted.root).find(node => node.kind === 'button' && visibleText(node).includes('筛选'))!;
+    expect(toggle.props['aria-expanded']).toBe(false);
+    expect(visibleText(mounted.root)).toContain('已加载 0 笔');
+    expect(visibleText(mounted.root)).toContain('去智能记账');
+    await dispatch(toggle, 'click');
+    expect(toggle.props['aria-expanded']).toBe(true);
+  } finally {
+    mounted.unmount();
+  }
+});
