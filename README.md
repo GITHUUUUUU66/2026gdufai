@@ -148,9 +148,9 @@ docker compose up -d --no-build --wait
 | `mianyoubiaoqing` | 开发 | M1 多模态记账；游戏化、异常消费审计（暂领） | [mianyoubiaoqing.md](docs/agent-logs/mianyoubiaoqing.md) |
 | `yukacezar569-blip` | 开发 | M1 多模态记账；M3 自然语言查账；答辩 PPT | [yukacezar569-blip.md](docs/agent-logs/yukacezar569-blip.md) |
 | `Z_Wen` | 开发 | M2 分类入库与统计（主做分类算法）；M4 预算提醒 | [Z_Wen.md](docs/agent-logs/Z_Wen.md) |
-| `huangsiting546` | 开发 | M2 分类入库与统计；M4 预算提醒 | [huangsiting546.md](docs/agent-logs/huangsiting546.md) |
+| `huangsiting546` | 已退出项目（2026-12-02） | M2 分类入库与统计；M4 预算提醒（原职责暂由 reviewer 代管） | [huangsiting546.md](docs/agent-logs/huangsiting546.md) |
 
-M2 与 M4 同进程、由同一组负责；`docs/contracts/` 由该组维护。
+M2 与 M4 由 `Z_Wen` 与 reviewer 临时承接；`docs/contracts/` 由该组维护，huangsiting546 原负责的确认事项暂由 reviewer 代行，所有代行结论在对应 issue / PR 留痕。
 
 ## 项目文档
 
