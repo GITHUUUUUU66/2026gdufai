@@ -363,3 +363,59 @@ export function buildStats(db: Db, userId: string, query: StatsQuery): StatsResu
     }
   };
 }
+
+/** 记账成长阶段；阈值按「累计记账天数」升序排列，由服务端统一维护。 */
+export const RECORDING_STAGES = [
+  { level: 1, name: '星芽', thresholdDays: 0 },
+  { level: 2, name: '星苗', thresholdDays: 1 },
+  { level: 3, name: '星树', thresholdDays: 3 },
+  { level: 4, name: '星林', thresholdDays: 7 },
+  { level: 5, name: '星系', thresholdDays: 14 },
+  { level: 6, name: '星海', thresholdDays: 30 }
+] as const;
+
+export type RecordingStage = (typeof RECORDING_STAGES)[number];
+
+export interface RecordingProgressResult {
+  totalRecordedDays: number;
+  today: string;
+  stage: RecordingStage;
+  nextStage: RecordingStage | null;
+  daysToNextStage: number | null;
+  recent7: StatsBucket[];
+}
+
+/** 按契约 §2.12 计算累计记账天数与成长阶段；中性记录不计天数，void 与未来日期一律排除。 */
+export function buildRecordingProgress(db: Db, userId: string): RecordingProgressResult {
+  const today = todayShanghai();
+  const totalRecordedDays = (
+    db
+      .prepare(
+        `SELECT COUNT(DISTINCT occurred_date) AS days FROM transactions
+          WHERE user_id = ? AND status = 'confirmed' AND entry_type = 'normal'
+            AND occurred_date <= ?`
+      )
+      .get(userId, today) as { days: number }
+  ).days;
+
+  let stage: RecordingStage = RECORDING_STAGES[0]!;
+  let nextStage: RecordingStage | null = null;
+  for (const candidate of RECORDING_STAGES) {
+    if (totalRecordedDays >= candidate.thresholdDays) {
+      stage = candidate;
+    } else {
+      nextStage = candidate;
+      break;
+    }
+  }
+
+  const week = buildStats(db, userId, { dimension: 'recent7', direction: 'all' });
+  return {
+    totalRecordedDays,
+    today,
+    stage,
+    nextStage,
+    daysToNextStage: nextStage === null ? null : nextStage.thresholdDays - totalRecordedDays,
+    recent7: week.buckets
+  };
+}

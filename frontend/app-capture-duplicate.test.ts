@@ -3,13 +3,13 @@ import { ref } from 'vue';
 import { listTransactions } from './src/api/index';
 import { useCaptureFlow } from './src/composables/useCaptureFlow';
 import { mockListTransactions } from './src/mock/db';
-import { mockGetStats } from './src/mock/stats';
+import { mockGetRecordingProgress } from './src/mock/stats';
 import { allNodes, dispatch, mountCaptureApp, visibleText } from './test-support/app-renderer';
 
 vi.mock('./src/api/index', async importOriginal => ({
   ...(await importOriginal<typeof import('./src/api/index')>()),
   listTransactions: vi.fn(),
-  getRecordingWeek: vi.fn(async () => mockGetStats({ dimension: 'recent7' })),
+  getRecordingProgress: vi.fn(async () => mockGetRecordingProgress()),
 }));
 vi.mock('./src/composables/useCaptureFlow', async importOriginal => ({
   ...(await importOriginal<typeof import('./src/composables/useCaptureFlow')>()),

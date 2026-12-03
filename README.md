@@ -16,7 +16,9 @@
 | MVP-2 | 消费自动分类，按类别 / 时间维度统计 | M2 | 已实现分类入库、统计与中性记录处理 | backend test/m2；frontend/verify2.test.ts |
 | MVP-3 | 自然语言查账（真实解析时间范围与类别） | M3 | 统计页支持常见中文问句，含月份与类别 | 在统计页输入「上个月吃饭花了多少」；自动回归见 frontend/app-query.test.ts |
 | MVP-4 | 月度预算设定与超支提醒 | M4 | 已实现预算 CRUD、超支提醒与重算 | backend test/m4；frontend/app-budget.test.ts |
-| 扩展 | 多轮追问、可视化报表、游戏化、异常消费审计 | — | 待补 | 待补 |
+| 扩展 | 多轮追问、可视化报表 | — | 已实现（多轮追问、统计图与近 7 天记账树） | 前后端测试与浏览器回归 |
+| 扩展 | 游戏化成长 | M2 + 前端 | 已实现（累计记账天数、阶段与距下一阶段天数） | backend test/m2/recording-progress.test.ts；frontend/app-recording-tree.test.ts |
+| 扩展 | 异常消费审计 | — | 未开始 | — |
 
 ## 技术栈与架构
 

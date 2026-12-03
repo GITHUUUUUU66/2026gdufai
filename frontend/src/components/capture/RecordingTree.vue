@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { getRecordingWeek } from '../../api';
+import { getRecordingProgress } from '../../api';
 import { getAccessToken } from '../../api/access-token';
-import type { StatsBucket } from '../../types/contract';
+import type { RecordingProgress, StatsBucket } from '../../types/contract';
 import { formatCents } from '../../utils/money';
 import RecordingStarCanvas from './RecordingStarCanvas.vue';
 
 const props = defineProps<{ recordedBatchId: string | null }>();
 const expanded = ref(false);
+const progress = ref<RecordingProgress | null>(null);
 const days = ref<StatsBucket[]>([]);
 const today = ref('');
 const loading = ref(true);
@@ -17,6 +18,14 @@ const pinnedIndex = ref<number | null>(null);
 const motionPaused = ref(false);
 const recordedDays = computed(() => days.value.filter(day => day.count > 0).length);
 const activeIndex = computed(() => hoveredIndex.value ?? pinnedIndex.value);
+const stagePercent = computed(() => {
+  const value = progress.value;
+  if (!value) return 0;
+  if (!value.nextStage) return 100;
+  const span = value.nextStage.thresholdDays - value.stage.thresholdDays;
+  if (span <= 0) return 100;
+  return Math.min(100, Math.max(0, Math.round(((value.totalRecordedDays - value.stage.thresholdDays) / span) * 100)));
+});
 const activeSummary = computed(() => {
   if (activeIndex.value === null) return '近 7 天粒子星轨 · 悬停或点选星柱查看单日记录';
   const d = days.value[activeIndex.value];
@@ -39,15 +48,17 @@ async function refresh(): Promise<void> {
   loading.value = true;
   error.value = false;
   try {
-    const stats = await getRecordingWeek();
+    const result = await getRecordingProgress();
     if (id !== requestId) return;
-    if (!Array.isArray(stats.buckets) || stats.buckets.length !== 7) {
+    if (!Array.isArray(result.recent7) || result.recent7.length !== 7) {
       throw new Error('近七天统计缺少每日记录');
     }
-    days.value = stats.buckets;
-    today.value = stats.range.end;
+    progress.value = result;
+    days.value = result.recent7;
+    today.value = result.today;
   } catch {
     if (id !== requestId) return;
+    progress.value = null;
     days.value = [];
     error.value = true;
   } finally {
@@ -63,7 +74,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => { requestId += 1; });
 watch(() => props.recordedBatchId, id => { if (id) void refresh(); });
-watch(getAccessToken, () => { days.value = []; void refresh(); });
+watch(getAccessToken, () => { progress.value = null; days.value = []; void refresh(); });
 </script>
 
 <template>
@@ -73,7 +84,7 @@ watch(getAccessToken, () => { days.value = []; void refresh(); });
       <span class="tree-icon" aria-hidden="true">✦</span>
       <span class="tree-label">
         <strong>记账星图 · 近 7 天</strong>
-        <span role="status">{{ error ? '进度暂不可用' : days.length ? `近 7 天已记录 ${recordedDays} 天` : '正在读取近 7 天记录…' }}</span>
+        <span role="status">{{ error ? '进度暂不可用' : days.length && progress ? `第 ${progress.stage.level} 阶段 · ${progress.stage.name} · 近 7 天已记录 ${recordedDays} 天` : '正在读取近 7 天记录…' }}</span>
       </span>
       <span v-if="days.length" class="mini-bars" aria-hidden="true">
         <span v-for="d in days" :key="d.period" class="mini-pip" :class="{ lit: d.count > 0 }"></span>
@@ -86,6 +97,18 @@ watch(getAccessToken, () => { days.value = []; void refresh(); });
         <button type="button" class="tree-retry" @click="refresh">重试</button>
       </div>
       <template v-else-if="expanded && days.length">
+        <div v-if="progress" class="stage-progress">
+          <div class="stage-copy">
+            <strong>第 {{ progress.stage.level }} 阶段 · {{ progress.stage.name }}</strong>
+            <span v-if="progress.nextStage">距「{{ progress.nextStage.name }}」还差 {{ progress.daysToNextStage }} 天</span>
+            <span v-else>已达最高阶段</span>
+          </div>
+          <div class="stage-track" role="progressbar" :aria-valuenow="stagePercent" aria-valuemin="0" aria-valuemax="100"
+            :aria-label="`记账成长进度，累计 ${progress.totalRecordedDays} 天`">
+            <div class="stage-fill" :style="{ width: `${stagePercent}%` }"></div>
+          </div>
+          <span class="stage-total">累计记账 {{ progress.totalRecordedDays }} 天</span>
+        </div>
         <div class="starbar-meta">
           <span class="starbar-summary">{{ activeSummary }}</span>
           <button type="button" class="starbar-motion" :aria-pressed="motionPaused" @click="motionPaused = !motionPaused">
@@ -120,6 +143,13 @@ watch(getAccessToken, () => { days.value = []; void refresh(); });
 .mini-pip.lit { height: 14px; background: var(--cosmos-ice); box-shadow: 0 0 8px rgba(199, 231, 255, 0.55); }
 .tree-chevron { font-size: var(--text-lg); color: var(--cosmos-slate); }
 .tree-content { border-top: var(--border-width) solid var(--cosmos-glass-edge-dim); padding: var(--space-3); display: grid; gap: var(--space-3); }
+.stage-progress { display: grid; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); background: rgba(165, 180, 252, 0.08); }
+.stage-copy { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); font-size: var(--text-xs); color: var(--cosmos-ice); }
+.stage-copy strong { color: var(--cosmos-lunar); }
+.stage-copy span { color: var(--cosmos-slate); }
+.stage-track { height: var(--size-progress-height); overflow: hidden; border-radius: var(--radius-pill); background: rgba(165, 180, 252, 0.16); }
+.stage-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, rgba(165, 180, 252, 0.75), rgba(199, 231, 255, 0.95)); transition: width var(--motion-base) ease; }
+.stage-total { font-size: var(--text-xs); color: var(--cosmos-slate); font-variant-numeric: tabular-nums; }
 .starbar-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .starbar-summary { font-size: var(--text-xs); color: var(--cosmos-ice); font-variant-numeric: tabular-nums; }
 .starbar-motion { min-height: var(--size-touch); padding: var(--space-1) var(--space-3); border: var(--border-width) solid rgba(165, 180, 252, 0.24); border-radius: var(--radius-pill); background: rgba(165, 180, 252, 0.1); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); cursor: pointer; }

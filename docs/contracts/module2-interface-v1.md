@@ -1,10 +1,10 @@
 # 模块 2 接口交接文档
 
 > 适用对象：模块 1（语音/文字/图片记账）、模块 3（自然语言查账）、模块 4（预算提醒，同进程）
-> 文档版本：v1.8（账单原始小票读取）
-> 变更依据：contract-change issue #81（v1.8）；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
+> 文档版本：v1.9（记账成长进度）
+> 变更依据：contract-change（v1.9 记账进度）；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
 > 维护人：模块 2 负责人
-> 状态：v1.8 按 #81 推进实现，M2 契约复核待记录
+> 状态：v1.9 按 #79 游戏化成长推进实现，M2 契约复核待记录
 
 ---
 
@@ -649,6 +649,30 @@ POST /api/transactions/tx_xxx/void
 - M2 只从账单读取已保存的图片引用，M1 沿用 §2.10.1 的受控读取能力。该端点不返回 `sourceRef`、宿主机路径或文件状态，不重新调用识别服务或写账单。
 - 页面在账单展开时发起带 Bearer 令牌的请求，用响应 Blob 生成仅用于本次查看的对象 URL，关闭详情、切页及访问令牌变化时释放。
 
+## 2.12 记账成长进度（v1.9 新增）
+
+`GET /api/stats/recording-progress` 返回当前账本的累计记账天数、成长阶段与最近七天明细，供游戏化记账树展示。
+
+```jsonc
+// 200
+{
+  "totalRecordedDays": 12,
+  "today": "2026-12-02",
+  "stage": { "level": 4, "name": "星林", "thresholdDays": 7 },
+  "nextStage": { "level": 5, "name": "星系", "thresholdDays": 14 },
+  "daysToNextStage": 2,
+  "recent7": [ /* 与 §2.2 的 buckets 同形，共 7 个连续日桶 */ ]
+}
+```
+
+- 鉴权与用户范围沿用 §0.1；不接受客户端传入 `userId`。
+- `totalRecordedDays` 按当前账本 `status='confirmed'` 且 `entry_type='normal'` 的账单，以 `occurred_date` 去重计数；`void` 与退款/还款等中性记录不计入成长天数。
+- 统计上界为服务器当前日期（`Asia/Shanghai`）：`occurred_date` 晚于今天的账单（如 PATCH 补录的未来账单）不计入成长天数。
+- `recent7` 固定返回 7 个连续日桶，口径与 §2.2 `dimension=recent7&direction=all` 一致，供星图与逐日明细使用。
+- `stage` 为当前累计天数已达到的最高阶段；`nextStage` 为下一阶段，已达最高阶段时为 `null`；`daysToNextStage` 为距离下一阶段还差的天数，最高阶段时为 `null`。
+- 阶段名称与阈值由 M2 统一维护；前端只展示回执字段，不自行计算阶段。当前阈值：`0/1/3/7/14/30` 天，对应 `星芽/星苗/星树/星林/星系/星海`。
+- 该端点只读，不写账单、不触发预算重算或识别。
+
 ## 3. 数据字典（预设分类，ID 固定）
 
 ### 支出（kind = expense）
@@ -726,7 +750,7 @@ POST /api/transactions/tx_xxx/void
 
 ## 5. 变更与沟通约定
 
-1. 本文档对应 `contract v1.x`（当前 **v1.8**），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
+1. 本文档对应 `contract v1.x`（当前 **v1.9**），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
    - v1.2：`DUPLICATE_RECORD` 严重度由 `blocking` 改为 `warning`，与 §1.4「按成功处理」一致；
    - v1.2：`FUTURE_TIME` 增加 5 分钟时钟容差，把「未来」的判定边界写死；
    - v1.2：`occurredAt` 要求真实日历日期，拒绝 `2026-02-31` 这类 V8 会静默滚动的输入；
@@ -736,6 +760,7 @@ POST /api/transactions/tx_xxx/void
    - v1.6：账单一览响应新增 `matchedTransactionId`；退款/还款中性记录返回匹配原单 id，超额退款/还款派生的普通收支记录保留原单 id（#57/#60）。
    - v1.7：新增 §2.10 M1 受控上传（`POST /api/capture/uploads`）与草稿/追问补丁抽取（`POST /api/capture/extract`）；§2.6 新增 `INVALID_UPLOAD`、`INVALID_CAPTURE_INPUT`、`CAPTURE_EMPTY_RECOGNITION`、`AI_UPSTREAM_ERROR` 四个错误码（#24）。
    - v1.8：新增 §2.11 原始小票读取（`GET /api/transactions/:id/receipt`）及 §2.6 的 `RECEIPT_NOT_FOUND`（#81）。
+   - v1.9：新增 §2.12 记账成长进度（`GET /api/stats/recording-progress`），返回累计记账天数、成长阶段与近七天明细（#79）。
 2. 模块 2 的实现在 `backend/` 下，接口以本文档为准；代码合并后如有差异，以代码为准并同步更新本文档。
 3. 模块 1 / 3 需要新增字段或接口（比如「按商户统计」），先在群里提，确认后由模块 2 加，**不要各自约定后直接改**。
 4. 联调问题优先带三样东西：`batchId` / `recordId` / 接口返回原文，方便直接查 `intake_log`。

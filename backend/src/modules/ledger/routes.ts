@@ -5,7 +5,7 @@ import { toShanghaiDate } from '../../shared/time.ts';
 import { recalcBudgetsForCategory, recalcBudgetsForMonthAll } from '../budget/service.ts';
 import type { ReadCaptureUploadOutcome } from '../capture/index.ts';
 import { processBatch } from './intake.ts';
-import { buildStats, type StatsDirection, type StatsDimension, type StatsOrder } from './stats.ts';
+import { buildRecordingProgress, buildStats, type StatsDirection, type StatsDimension, type StatsOrder } from './stats.ts';
 import { listTransactions, type TransactionListQuery } from './transactions.ts';
 import { findConfirmedReceipt, listCategoryItems } from './repository.ts';
 import { parseBatch } from './validation.ts';
@@ -116,6 +116,10 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
 
   app.get('/api/categories', async (_request, reply) => {
     return reply.send(listCategoryItems(app.db));
+  });
+
+  app.get('/api/stats/recording-progress', async (_request, reply) => {
+    return reply.send(buildRecordingProgress(app.db, app.config.demoUserId));
   });
 
   app.get('/api/stats', async (request, reply) => {

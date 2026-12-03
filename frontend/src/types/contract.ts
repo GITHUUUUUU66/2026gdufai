@@ -157,6 +157,21 @@ export interface StatsResponse {
   meta: StatsMeta;
 }
 
+export interface RecordingStage {
+  level: number;
+  name: string;
+  thresholdDays: number;
+}
+
+export interface RecordingProgress {
+  totalRecordedDays: number;
+  today: string;
+  stage: RecordingStage;
+  nextStage: RecordingStage | null;
+  daysToNextStage: number | null;
+  recent7: StatsBucket[];
+}
+
 export interface TransactionFilter {
   categoryId: number | null;
   from: string | null;

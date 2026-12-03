@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { mockGetStats } from '../src/mock/stats';
+import { mockGetRecordingProgress, mockGetStats } from '../src/mock/stats';
 import { mockListTransactions } from '../src/mock/db';
 import { createRenderer, defineComponent, h, nextTick, shallowRef } from 'vue';
 import { createMemoryHistory } from 'vue-router';
@@ -127,6 +127,9 @@ export function mountUi(component: Parameters<typeof renderer.createApp>[0], pro
 /** 记账提交流程测试将首页读取和导入请求分开。 */
 export function stubCaptureFetch(client: typeof fetch) {
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes('/api/stats/recording-progress')) {
+      return Promise.resolve(Response.json(mockGetRecordingProgress()));
+    }
     if (String(input).includes('/api/stats?')) {
       return Promise.resolve(Response.json(mockGetStats({ dimension: 'recent7', direction: 'all' })));
     }

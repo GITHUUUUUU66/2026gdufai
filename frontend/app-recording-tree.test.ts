@@ -47,6 +47,8 @@ it.each(['空账本', '只有中性退款'])('%s时首页默认收起，点开�
     expect(dayNodes(app.root)).toHaveLength(7);
     expect(recordedDates(app.root)).toEqual([]);
     expect(visibleText(dayNodes(app.root).at(-1)!)).toContain('今天');
+    expect(visibleText(app.root)).toContain('距「星苗」还差 1 天');
+    expect(visibleText(app.root)).toContain('累计记账 0 天');
   } finally {
     app.unmount();
   }
@@ -85,6 +87,8 @@ it('确认入账才刷新，同一天多笔仍算一天，补记点亮实际发�
       expect(recordedDates(app.root)).toEqual(expected);
       expect(visibleText(findNode(app.root, 'recording-tree-toggle'))).toContain(`近 7 天已记录 ${expected.length} 天`);
     }
+    expect(visibleText(app.root)).toContain('累计记账 2 天');
+    expect(visibleText(app.root)).toContain('距「星树」还差 1 天');
   } finally {
     app.unmount();
   }

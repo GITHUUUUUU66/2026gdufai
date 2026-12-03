@@ -1,4 +1,6 @@
 import type {
+  RecordingProgress,
+  RecordingStage,
   StatsBucket,
   StatsCategory,
   StatsQuery,
@@ -148,5 +150,47 @@ export function mockGetStats(query: StatsQuery, recentAnchor = DEMO_TODAY): Stat
       generatedAt: nowIso(),
       isEmpty: !hasRecords,
     },
+  };
+}
+
+/** 与后端契约 §2.12 保持一致的成长阶段阈值。 */
+const RECORDING_STAGES: readonly RecordingStage[] = [
+  { level: 1, name: '星芽', thresholdDays: 0 },
+  { level: 2, name: '星苗', thresholdDays: 1 },
+  { level: 3, name: '星树', thresholdDays: 3 },
+  { level: 4, name: '星林', thresholdDays: 7 },
+  { level: 5, name: '星系', thresholdDays: 14 },
+  { level: 6, name: '星海', thresholdDays: 30 },
+];
+
+/** 模拟累计记账进度；口径为正常已确认账单按发生日去重，未来日期不计。 */
+export function mockGetRecordingProgress(recentAnchor = DEMO_TODAY): RecordingProgress {
+  const totalRecordedDays = new Set(
+    getMockTransactions()
+      .filter(tx => tx.status === 'confirmed'
+        && (tx.entryType ?? 'normal') === 'normal'
+        && tx.occurredDate <= recentAnchor)
+      .map(tx => tx.occurredDate),
+  ).size;
+
+  let stage = RECORDING_STAGES[0]!;
+  let nextStage: RecordingStage | null = null;
+  for (const candidate of RECORDING_STAGES) {
+    if (totalRecordedDays >= candidate.thresholdDays) {
+      stage = candidate;
+    } else {
+      nextStage = candidate;
+      break;
+    }
+  }
+
+  const week = mockGetStats({ dimension: 'recent7', direction: 'all' }, recentAnchor);
+  return {
+    totalRecordedDays,
+    today: recentAnchor,
+    stage,
+    nextStage,
+    daysToNextStage: nextStage === null ? null : nextStage.thresholdDays - totalRecordedDays,
+    recent7: week.buckets,
   };
 }

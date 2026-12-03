@@ -4,6 +4,7 @@ import type {
   CategoryItem,
   ImportBatch,
   ImportResult,
+  RecordingProgress,
   StatsQuery,
   StatsResponse,
   TransactionListResponse,
@@ -18,7 +19,7 @@ import {
   mockListTransactions,
   mockPutBudget,
 } from '../mock/db';
-import { mockGetStats } from '../mock/stats';
+import { mockGetRecordingProgress, mockGetStats } from '../mock/stats';
 import { mockImportBatch } from '../mock/import';
 
 /**
@@ -59,10 +60,11 @@ export async function getStats(query: StatsQuery): Promise<StatsResponse> {
   return request<StatsResponse>(`/api/stats?${params.toString()}`);
 }
 
-/** 首页记账树按发生日使用最近七天的有效账单统计。 */
-export function getRecordingWeek(): Promise<StatsResponse> {
-  const query = { dimension: 'recent7', direction: 'all' } as const;
-  return isMockEnabled() ? Promise.resolve(mockGetStats(query, nowIso().slice(0, 10))) : getStats(query);
+/** 首页记账树读取累计记账天数、成长阶段与最近七天明细。 */
+export function getRecordingProgress(): Promise<RecordingProgress> {
+  return isMockEnabled()
+    ? Promise.resolve(mockGetRecordingProgress(nowIso().slice(0, 10)))
+    : request<RecordingProgress>('/api/stats/recording-progress');
 }
 
 /**

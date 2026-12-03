@@ -345,3 +345,52 @@
 - **人工审核**：待审核
 - **遗留问题**：小票回看在令牌失效时只显示「原始小票不可用」，未引导重新输入令牌，暂记为后续优化
 
+### LOG-Tarnishedtaffy-20261202-08
+
+- **时间**：2026-12-02 16:05（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 + M3 + 前端 / `feat/m2-recording-progress` / 待建
+- **任务**：落实 #79 的口语查账最低成本方案与游戏化成长，补齐契约、后端接口、前端展示和测试
+- **关键提示词**：「好的，按这个方案开始改代码」「提交pr但别合并」
+- **代理做了什么**：
+  - 查账：`frontend/src/query.ts` 扩充奶茶/咖啡/外卖/打车等消费词别名，去掉“买/吃/喝”等动词后回落类别；命中别名时回答类别合计并明确暂不支持按商品/商户单独统计；未知词返回可用问法
+  - 游戏化：契约升 v1.9 新增 §2.12 `GET /api/stats/recording-progress`；后端新增累计记账天数、阶段、下一阶段与近七天明细；前端 `RecordingTree` 展示阶段、进度条、累计天数和距下一阶段天数
+  - 文档：GLOSSARY 新增“记账成长阶段”，README 与 `PROBLEMS_AND_GAPS.md` 更新游戏化状态
+- **决策**：口语查账只做类别级归并，不扩契约、不做商户/商品维度统计；成长天数按正常已确认账单的去重发生日计算，void 与中性退款/还款不计；阶段阈值由 M2 统一维护，前端只展示回执
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 通过；`pnpm -r test` 通过 525 项（backend 377、frontend 148）；新增 `recording-progress.test.ts` 与查账/记账树前端用例
+- **人工审核**：待审核
+- **遗留问题**：GitHub contract-change issue 尚未创建留痕；本次未做手机真机与真实 AI 端到端验收；PR 只提交不合并
+
+### LOG-Tarnishedtaffy-20261203-01
+
+- **时间**：2026-12-03 09:00（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 + M3 + 前端 / `feat/m2-recording-progress` / #94
+- **任务**：按最新结论把 #94 的口语类别别名明确为 #96 keyword 查账上线前的辅助兜底，避免与 #96 主契约争夺“买奶茶”口径
+- **关键提示词**：「#94 只作为参考用 以 #96 为主」「弄清楚 #94 的作用再反馈」「按你的做」
+- **代理做了什么**：
+  - `frontend/src/query.ts`：把 `ALIASES` 拆成“通用类别词 / 商品商户品牌词”两组注释；明确商品别名仅在 #96 keyword 上线前兜底，#96 落地后移除或降级
+  - `frontend/app-query.test.ts`：把“买奶茶 → 餐饮”用例改名为“辅助兜底”，并注明 #96 落地后商品/商户词应优先走 keyword；断言仍保留 caveat“暂不支持按商品单独统计”
+  - PR #94 描述：调整为“记账成长进度为正式功能，口语别名仅为辅助兜底；主方案见 #96”
+- **决策**：#94 保留 v1.9 §2.12 记账成长进度；口语别名不改契约、不作为 #96 验收基线；#96 仍为主契约，keyword 上线后商品/商户词优先走 keyword
+- **验证**：`npx -y pnpm@12.21.0 install --frozen-lockfile` 成功；`npx -y pnpm@12.21.0 --filter frontend typecheck` 通过；`npx -y pnpm@12.21.0 --filter frontend exec vitest run app-query.test.ts` 通过 12 项。改动仅注释、测试名与 PR 描述，未改行为
+- **人工审核**：待审核
+- **遗留问题**：#96 冻结后需在 #94 或后续 PR 移除/降级商品/商户别名；#97 继续跟踪 #96 的实现风险
+
+### LOG-Tarnishedtaffy-20261203-02
+
+- **时间**：2026-12-03 08:55（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 + 前端 / `feat/m2-recording-progress` / #94
+- **任务**：修复 review 发现的 `totalRecordedDays` 未来日期口径不一致——mock 已排除未来日期，后端与契约 §2.12 未排除
+- **关键提示词**：「先修 #94 未来日期口径再合」
+- **代理做了什么**：
+  - `backend/src/modules/ledger/stats.ts`：`buildRecordingProgress` 的累计天数查询增加 `occurred_date <= today`（`todayShanghai()`），未来日期不计
+  - `docs/contracts/module2-interface-v1.md` §2.12：明确统计上界为 `Asia/Shanghai` 的今天，PATCH 补录的未来账单不计入成长天数
+  - `backend/test/m2/recording-progress.test.ts`：新增一条未来日期正常账单，断言累计天数仍为 2
+  - `frontend/src/mock/stats.ts`：注释明确「未来日期不计」，行为未变
+- **决策**：选择「未来日期不计入成长天数」，与 mock 现有行为和 `recent7` 的上界一致；不改字段形状与端点，属语义澄清
+- **验证**：`pnpm --filter @gduf/backend typecheck` 通过；`vitest run test/m2/recording-progress.test.ts` 通过 2 项；`pnpm --filter frontend typecheck` 通过；`vitest run app-query.test.ts app-recording-tree.test.ts` 通过 16 项；`pnpm --filter @gduf/backend lint` 通过
+- **人工审核**：待审核
+- **遗留问题**：#94 的 contract-change issue 仍未创建留痕；本条目只修口径，未改 #96 排期
+
