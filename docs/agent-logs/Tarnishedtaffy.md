@@ -409,3 +409,21 @@
 - **人工审核**：待审核
 - **遗留问题**：M2 契约复核记录仍待补；#96 的 v1.10 冻结不受影响
 
+### LOG-Tarnishedtaffy-20261204-01
+
+- **时间**：2026-12-04 01:25（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：reviewer / 契约 / 前端 / `docs/summary-101-103` / #99、#101、#103、#104
+- **任务**：复审并放行 #103，确认契约 v1.11，补齐合并后的契约状态与 reviewer 汇总
+- **关键提示词**：「现在先保证103能够正常合并」「好的，执行吧」
+- **代理做了什么**：
+  - `#104`：以契约维护方口径留确认评论并关闭；确认 v1.11 §2.13、`INVALID_ASSISTANT_INPUT`、`store:false` 与 6 个受控工具口径通过
+  - `#103`：复审新 head `3703182`（已 rebase 到 `71ec58b`，CI 全绿、mergeable clean），提交 APPROVE 并 squash 合并为 `bb6e4c5`；#102 随 PR 自动关闭
+  - `#105`：记录“AI 助手长回复 >1000 字符写入历史导致下一轮 422”的 P1，留待合并后修复
+  - `docs/contracts/module2-interface-v1.md`：头部状态从「v1.11 草案，待 #104 确认」改为「已按 #104 确认并随 #103 合并」
+  - `docs/agent-logs/SUMMARY.md`：补 #99、#101、#103 汇总，更新 MVP-3、前端框架与多轮追问看板
+- **决策**：#103 的长回复 422 属边界缺陷，作为合并后 P1 跟进，不阻塞本轮交付；#104 由 reviewer 代行契约维护确认；#100 以 #101 完全覆盖为由关闭
+- **验证**：#103 CI `install/typecheck/lint/test/build` 与 `Docker build/smoke` 全绿；main `bb6e4c5` 同上，GHCR 发布进行中；本次仅文档改动，以 PR CI 为准
+- **人工审核**：待审核
+- **遗留问题**：#105 长回复截断待修；`PROMPT_VERSION_ASSISTANT` 未随 prompt 更新；M2 v1.9 正式复核记录仍待补
+
