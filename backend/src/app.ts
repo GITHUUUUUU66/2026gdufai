@@ -1,6 +1,12 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { loadAiConfig, type AppConfig } from './config/index.ts';
 import type { Db } from './db/client.ts';
+import {
+  createAssistantService,
+  createResponsesClient,
+  registerAssistantRoutes,
+  type AssistantResponsesClient
+} from './modules/assistant/index.ts';
 import { registerBudgetRoutes } from './modules/budget/routes.ts';
 import {
   createCaptureExtractor,
@@ -17,6 +23,8 @@ export interface AppDeps {
   readonly db: Db;
   /** 可选注入的 M1 抽取服务；测试可通过 `app.inject` 传入 stub。 */
   readonly captureExtractor?: CaptureExtractor;
+  /** 可选注入的 AI 对话 Responses 客户端；测试可通过 `app.inject` 传入 stub。 */
+  readonly assistantClient?: AssistantResponsesClient;
 }
 
 declare module 'fastify' {
@@ -38,12 +46,19 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.decorate('db', deps.db);
   app.decorate('config', deps.config);
 
+  const aiConfig = deps.config.ai ?? loadAiConfig({});
   const captureExtractor =
     deps.captureExtractor ??
     createCaptureExtractor({
       uploadDir: deps.config.uploadDir,
-      provider: createOpenAiCompatibleProvider(deps.config.ai ?? loadAiConfig({}))
+      provider: createOpenAiCompatibleProvider(aiConfig)
     });
+  const assistantService = createAssistantService({
+    db: deps.db,
+    userId: deps.config.demoUserId,
+    client: deps.assistantClient ?? createResponsesClient(aiConfig, globalThis.fetch, app.log),
+    captureExtractor
+  });
 
   // 鉴权：APP_AUTH_TOKEN 已配置时，所有 /api/* 请求必须携带 Bearer Token。
   app.addHook('onRequest', async (request) => {
@@ -58,6 +73,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(registerLedgerRoutes, { readUpload: (sourceRef: string) => readCaptureUpload(deps.config.uploadDir, sourceRef) });
   void app.register(registerBudgetRoutes);
   void app.register(registerCaptureRoutes, { extractor: captureExtractor });
+  void app.register(registerAssistantRoutes, { service: assistantService });
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof AppError) {

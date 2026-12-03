@@ -67,7 +67,7 @@ onBeforeUnmount(() => {
       <div class="win-title-wrap">
         <span class="trigger-dot" aria-hidden="true"></span>
         <strong>问问其喵</strong>
-        <span class="win-mode">{{ chat.isMock ? '演示查账' : '实时查账' }}</span>
+        <span class="win-mode">{{ chat.isMock ? '演示查账' : 'AI 对话' }}</span>
       </div>
       <div class="win-actions">
         <button type="button" class="win-btn" @click="expanded = !expanded">{{ expanded ? '收窄' : '展开' }}</button>
@@ -108,7 +108,7 @@ onBeforeUnmount(() => {
       <input
         id="assistant-float-input"
         v-model="chat.input.value"
-        :placeholder="chat.mode.value === 'capture' && !chat.isMock ? '例如：午饭麻辣烫 24.5 元' : '问问账本，例如：本月花了多少？'"
+        :placeholder="chat.isMock ? '问问账本，例如：本月花了多少？' : chat.mode.value === 'capture' ? '例如：午饭麻辣烫 24.5 元' : '自由提问账单、预算或消费分析'"
         maxlength="160"
         :disabled="chat.busy.value"
       />

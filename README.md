@@ -14,7 +14,7 @@
 |---|---|---|---|---|
 | MVP-1 | 自然语言 / 语音记账 + 小票截图 OCR，识别结果可确认修正 | M1 | 已实现（上传/抽取路由、文字/语音/图片识别、追问与确认入库已合入） | 单元测试 stub + 路由级虚构素材验证；真实 AI 语音与完整追问链路人工验收待补 |
 | MVP-2 | 消费自动分类，按类别 / 时间维度统计 | M2 | 已实现分类入库、统计与中性记录处理 | backend test/m2；frontend/verify2.test.ts |
-| MVP-3 | 自然语言查账（真实解析时间范围与类别） | M3 | 统计页支持常见中文问句，含月份与类别 | 在统计页输入「上个月吃饭花了多少」；自动回归见 frontend/app-query.test.ts |
+| MVP-3 | 自然语言查账与 AI 助手多轮对话 | M3 + 前端 | 真实模式下 `/assistant` 与悬浮窗通过服务端 `POST /api/assistant/chat`（Responses 协议）调用受控查账/预算/草稿工具；统计页与离线演示模式保留 `query.ts` 双轨规则解析 | backend test/assistant；frontend/app-query.test.ts、app-assistant.test.ts |
 | MVP-4 | 月度预算设定与超支提醒 | M4 | 已实现预算 CRUD、超支提醒与重算 | backend test/m4；frontend/app-budget.test.ts |
 | 扩展 | 多轮追问、可视化报表 | — | 已实现（多轮追问、统计图与近 7 天记账树） | 前后端测试与浏览器回归 |
 | 扩展 | 游戏化成长 | M2 + 前端 | 已实现（累计记账天数、阶段与距下一阶段天数） | backend test/m2/recording-progress.test.ts；frontend/app-recording-tree.test.ts |
@@ -24,7 +24,7 @@
 
 - 后端：Node.js + TypeScript + Fastify + SQLite（better-sqlite3）
 - 前端：Vite + Vue 3 + TypeScript
-- AI 能力：OpenAI 兼容协议统一适配（Node 22 原生 `fetch` 调用 Chat Completions JSON 文本/追问抽取、Vision 多模态小票识别与 `/audio/transcriptions` 语音转写，默认模型参考 `gpt-4o-mini` / `whisper-1`，支持阿里百炼、硅基流动等兼容服务商及 OCR/ASR 独立覆盖；选型见 [ADR-0002](docs/decisions/ADR-0002-m1-ai-provider-adapter.md)）
+- AI 能力：OpenAI 兼容协议统一适配（M1 通过 Node 22 原生 `fetch` 调用 Chat Completions JSON 文本/追问抽取、Vision 多模态小票识别与 `/audio/transcriptions` 语音转写，支持 DeepSeek `/tools/ocr`、`/tools/asr` 等；「问问其喵」多轮 Agent 对话通过服务端 `POST /api/assistant/chat` 调用 **Responses 协议 `POST {LLM_API_BASE_URL}/responses`** 并显式设置 `store: false`；选型见 [ADR-0002](docs/decisions/ADR-0002-m1-ai-provider-adapter.md)）
 - 工程：pnpm workspace、Vitest、Docker Compose
 
 架构与模块边界见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，选型理由见 [ADR-0001](docs/decisions/ADR-0001-tech-stack.md)。
@@ -76,6 +76,8 @@ Compose 构建自动使用 `DEMO_USER_ID` 设置前端的 `VITE_DEMO_USER_ID`。
 | `ASR_API_BASE_URL` / `ASR_API_KEY` / `ASR_PROTOCOL` | 地址默认复用 `LLM_*`；仅同源回退复用 `LLM` 密钥（跨源须配 `ASR_API_KEY`）；DeepSeek 默认 `deepseek-asr` | 语音转写独立端点与协议覆盖（DeepSeek 预检 WAV / Ogg Opus、≤ 8 MiB 及 WAV ≤ 120 秒；Ogg Opus 时长由上游与后续路由层约束） | 已接入 |
 | `ASR_MODEL` | `whisper-1`（仅 `openai-asr` 使用） | 语音转写模型名 | 已接入 |
 | `AI_TIMEOUT_MS` | `30000` | 外部 AI HTTP 请求超时毫秒数（`1–2147483647`，含响应体读取） | 已接入 |
+
+> **对话数据外发说明**：在真实模式（`VITE_USE_MOCK=false`）下使用「问问其喵」多轮对话时，服务端仅在用户主动提问时将对话上下文及工具查出的账单统计/明细/预算摘要发往配置的 LLM `POST /responses` 接口，并显式传入 `store: false`（DeepSeek `/v1/responses` 已实测支持，防止上游留存账务对话；兼容第三方网关以服务端支持为准）。服务端不外发密钥与宿主机文件路径，也不跳过「智能记账」确认直接写库。
 
 #### 已有数据卷出现权限错误
 

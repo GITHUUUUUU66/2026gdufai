@@ -34,7 +34,7 @@ onBeforeUnmount(() => chat.abort());
       <div class="head-copy">
         <h1>AI 助手 · 问问其喵</h1>
         <p class="mode-badge" role="status">
-          {{ isStandalone ? '独立对话窗口 · ' : '' }}{{ chat.isMock ? '演示模式 · 本地规则查账' : '真实模式 · 查账与智能识别' }}
+          {{ isStandalone ? '独立对话窗口 · ' : '' }}{{ chat.isMock ? '演示模式 · 本地规则查账' : '真实模式 · AI 助手自由对话' }}
         </p>
       </div>
       <div class="head-actions">
@@ -78,7 +78,7 @@ onBeforeUnmount(() => chat.abort());
       <input
         id="assistant-input"
         v-model="chat.input.value"
-        :placeholder="chat.mode.value === 'capture' && !chat.isMock ? '例如：午饭麻辣烫 24.5 元' : '问问账本，例如：上个月吃饭花了多少？'"
+        :placeholder="chat.isMock ? '问问账本，例如：上个月吃饭花了多少？' : chat.mode.value === 'capture' ? '例如：午饭麻辣烫 24.5 元' : '自由提问账单、预算、消费分析，或直接说一笔消费'"
         maxlength="160"
         :disabled="chat.busy.value"
       />

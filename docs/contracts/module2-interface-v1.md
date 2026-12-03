@@ -1,10 +1,10 @@
 # 模块 2 接口交接文档
 
 > 适用对象：模块 1（语音/文字/图片记账）、模块 3（自然语言查账）、模块 4（预算提醒，同进程）
-> 文档版本：v1.10（账单关键词筛选与原文预览回显）
-> 变更依据：contract-change issue #96（v1.10）；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
+> 文档版本：v1.11（AI 助手多轮对话）
+> 变更依据：contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
 > 维护人：模块 2 负责人
-> 状态：v1.10 按 #96 三方确认冻结并实现（M2 @ONFAIL、M3 @yukacezar569-blip、前端/reviewer @Tarnishedtaffy）
+> 状态：v1.11 草案随 PR #103 补记，待契约维护方在 #104 确认后冻结（v1.10 已按 #96 冻结实现）
 
 ---
 
@@ -374,6 +374,7 @@
 | `BUDGET_CONFLICT` | 409 | 迁移预算时目标类别同月已有预算，`details` 返回冲突双方预算 id |
 | `INVALID_UPLOAD` | 400 / 413 / 415 | M1 上传空文件或缺少 `file`（400）、超过大小/时长限制（413）、MIME 或文件魔数不匹配（415） |
 | `INVALID_CAPTURE_INPUT` | 422 | M1 抽取入参非法：`pendingFeedback` 未知/废弃码、`mode`/`modality`/`sentAt`/`sourceRef` 非法、文本超过 4000 字符 |
+| `INVALID_ASSISTANT_INPUT` | 422 | AI 助手对话请求体非法：`messages` 为空/超 20 条/末条非 `user`、`content` 超 1000 字符、`sentAt` 非法、非合法 JSON |
 | `CAPTURE_EMPTY_RECOGNITION` | 422 | 语音转写为空或小票模糊，未识别出任何记账信息 |
 | `AI_UPSTREAM_ERROR` | 502 / 503 | AI 服务未配置（503）、上游超时/HTTP 错误或模型输出多次校验失败（502） |
 | `UNAUTHORIZED` | 401 | 缺少/错误的鉴权头 |
@@ -678,6 +679,44 @@ POST /api/transactions/tx_xxx/void
 - 阶段名称与阈值由 M2 统一维护；前端只展示回执字段，不自行计算阶段。当前阈值：`0/1/3/7/14/30` 天，对应 `星芽/星苗/星树/星林/星系/星海`。
 - 该端点只读，不写账单、不触发预算重算或识别。
 
+## 2.13 AI 助手多轮对话（v1.11 新增）
+
+`POST /api/assistant/chat` 供「问问其喵」在真实模式下（`VITE_USE_MOCK=false`）由服务端驱动多轮自然语言对话、账务分析与对话式草稿生成。
+
+- 鉴权沿用 §0.1 的 `APP_AUTH_TOKEN` Bearer 校验；服务端工具查询的用户作用域固定为 `DEMO_USER_ID`，不接受客户端传入 `userId`。
+- 服务端通过 OpenAI / DeepSeek **Responses 协议**（`POST {LLM_API_BASE_URL}/responses`，不使用 `/chat/completions`）调用配置的外部 LLM，并在请求体显式携带 `store: false`（DeepSeek `/v1/responses` 已实测支持，用于阻止上游持久化账单/预算对话；若配置第三方兼容网关则取决于该网关对 `store` 的支持）。
+- 隐私与数据外发范围：仅在真实模式下且用户主动发起对话时，服务端才会把 `messages`、当前日期/类别字典以及模型按需通过受控工具读取的统计摘要、账单列表、预算进度与记账成长数据发送给配置的 LLM 接口；严禁外发密钥、`sourceRef` 宿主机路径或他用户数据。
+- 受控工具（服务端只读 M2/M4 或调用 M1 抽取，**严禁直接写库或调用 `/api/transactions/import`**）：`get_categories`、`query_stats`、`list_transactions`（支持 `keyword` 透传 §2.3 关键词汇总与 `rawText` 截断预览）、`get_budgets`、`get_recording_progress`、`create_capture_draft`。
+
+请求体（`application/json`）：
+
+```jsonc
+{
+  "messages": [
+    { "role": "user", "content": "昨天喝奶茶花了多少？" }
+  ],
+  "sentAt": "2026-12-03T22:15:00+08:00"
+}
+```
+
+成功响应（`200 OK`）：
+
+```jsonc
+{
+  "reply": "你昨天购买奶茶共支出 ¥18.00（共 1 笔）。",
+  "drafts": [ /* 可选：仅当触发 create_capture_draft 生成待确认草稿时返回 CaptureDraft[] */ ],
+  "usedTools": ["list_transactions"]
+}
+```
+
+字段与校验规则：
+
+- `messages`：必填非空数组，最多 20 条；每条须为 `{ role: 'user' | 'assistant', content: string }`，其中 `content` `trim` 后非空且不超过 1000 字符；最后一条必须来自 `user`。不满足返回 `422 INVALID_ASSISTANT_INPUT`。
+- `sentAt`：可选 ISO-8601 时间字符串（带时区），缺省取服务端当前上海时间；格式非法返回 `422 INVALID_ASSISTANT_INPUT`（`field: "sentAt"`）。
+- 非 `application/json` 或非法/空 JSON 请求体返回 `422 INVALID_ASSISTANT_INPUT`（`field: "body"`）。
+- 上游错误映射：未配置 LLM 密钥返回 `503 AI_UPSTREAM_ERROR`；上游非 2xx、超时、非合法 JSON 或空回复返回 `502 AI_UPSTREAM_ERROR`（客户端只返回脱敏后的通用提示，上游响应片段仅记入服务端 warn 日志）。
+- 离线演示模式（`VITE_USE_MOCK !== 'false'`）不请求本接口，保留前端 `query.ts` 本地规则查账兜底。
+
 ## 3. 数据字典（预设分类，ID 固定）
 
 ### 支出（kind = expense）
@@ -767,6 +806,7 @@ POST /api/transactions/tx_xxx/void
    - v1.8：新增 §2.11 原始小票读取（`GET /api/transactions/:id/receipt`）及 §2.6 的 `RECEIPT_NOT_FOUND`（#81）。
    - v1.9：新增 §2.12 记账成长进度（`GET /api/stats/recording-progress`），返回累计记账天数、成长阶段与近七天明细（#79、#94）。
    - v1.10：§2.3 `GET /api/transactions` 新增可选参数 `keyword`（完整 `merchant`/`note` 参数化 `LIKE`，50 code point 上限）、`filter.keyword` 与 `items[].rawText` / `items[].rawTextTruncated`（先 `trim` 后 200 code point 截断的入库快照前缀），明确 `meta.isEmpty` 按筛选集计算及任意筛选变化重置游标（#96）。
+   - v1.11：§2.13 新增 AI 助手多轮对话 `POST /api/assistant/chat`（Responses 协议 `/v1/responses`、`store: false` 与 6 个受控只读/草稿工具），§2.6 新增 `INVALID_ASSISTANT_INPUT`（#104）。
 2. 模块 2 的实现在 `backend/` 下，接口以本文档为准；代码合并后如有差异，以代码为准并同步更新本文档。
 3. 模块 1 / 3 需要新增字段或接口（比如「按商户统计」），先在群里提，确认后由模块 2 加，**不要各自约定后直接改**。
 4. 联调问题优先带三样东西：`batchId` / `recordId` / 接口返回原文，方便直接查 `intake_log`。

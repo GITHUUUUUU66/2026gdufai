@@ -12,16 +12,16 @@ flowchart LR
   subgraph be_inner["backend 单进程"]
     m1["M1 capture<br/>ASR / OCR / LLM 抽取"]
     m2["M2 ledger<br/>校验 / 分类 / 入库 / 统计"]
-    m3["M3 query<br/>问句解析 / 回答生成"]
+    m3["M3 assistant<br/>Responses 协议 Agent 对话"]
     m4["M4 budget<br/>预算 / 超支判断 / 通知"]
   end
   be --- be_inner
   m1 -->|"批次 JSON（契约 1.x）"| m2
-  m3 -->|"GET /api/stats 等（契约 2.x）"| m2
+  m3 -->|"受控工具（只读 M2/M4 / M1 草稿）"| m2
   m4 -->|"读取支出合计"| m2
   m2 --> db[("SQLite")]
   m1 --> llm["外部 LLM / OCR / ASR API"]
-  m3 --> llm
+  m3 -->|"POST /responses (store: false)"| llm
   m4 --> notify["邮件 / QQ 机器人"]
 ```
 
@@ -53,9 +53,9 @@ flowchart LR
 │   │   │   └── seed/              # 预设类别与演示数据导入
 │   │   ├── shared/                # 跨模块类型、错误码、金额/时间工具
 │   │   └── modules/
+│   │       ├── assistant/         # M3 服务端多轮 Agent（Responses API /v1/responses + 受控工具）
 │   │       ├── capture/           # M1
 │   │       ├── ledger/            # M2
-│   │       ├── query/             # M3
 │   │       ├── budget/            # M4
 │   │       ├── gamification/      # 扩展
 │   │       └── audit/             # 扩展
@@ -87,7 +87,7 @@ flowchart LR
 |---|---|---|---|
 | M1 capture | 语音转写、OCR、字段抽取、组装批次、把 `feedback` 转成话术 | 分类、入库、去重、追问轮次 | 调用 M2 导入接口 |
 | M2 ledger | 校验、分类、入库、追问状态机、统计、账单一览、类别管理 | 自然语言解析、话术、UI | `POST /api/transactions/import`、`GET /api/stats`、`GET /api/transactions`、`/api/categories` |
-| M3 query | 问句 → 结构化参数；结果 → 回答 | 任何金额聚合、时间换算、分类判断 | 对话接口（待定义，见第 5 节） |
+| M3 assistant / query | 服务端 `POST /api/assistant/chat` 基于 Responses API（`store: false`）执行多轮对话与工具编排；离线/Mock 模式由前端 `query.ts` 规则兜底 | 不自行做金额聚合、时间换算或直接写库 | `POST /api/assistant/chat`（契约 §2.13） |
 | M4 budget | 预算 CRUD、超支判断、通知 | 账单入库、统计口径 | `GET /api/budgets` 等 |
 | frontend | 页面、交互、图表 | 业务计算 | — |
 
@@ -103,7 +103,7 @@ flowchart LR
 
 | 事项 | 负责 | 备注 |
 |---|---|---|
-| 前端 ↔ 后端的对话入口接口（记账与查账是否共用一个 `/api/chat`） | M1 + M3 + 前端 | 定稿后补契约 v1.x |
+| 前端 ↔ 后端的对话入口接口 | M1 + M3 + 前端 | **已补草案**：`POST /api/assistant/chat`（契约 v1.11 §2.13，Responses API `store: false`，#104） |
 | M4 预算接口完整定义 | M4 | 契约 2.5 仅定义了读取 |
 | 鉴权方式（单用户演示 Token / 简单登录） | M2 + reviewer | **已定**：契约 v1.2 §0.1，单用户 `DEMO_USER_ID` + 可选 `APP_AUTH_TOKEN` |
 | LLM / OCR / ASR 服务商 | M1 + M3 | 定后写 ADR |

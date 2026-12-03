@@ -306,3 +306,56 @@
 - **验证**：`pnpm -r typecheck`（`capture-flow` / `backend` / `frontend`）、`pnpm -r lint`、`pnpm --filter @gduf/backend exec vitest run --maxWorkers=2`（38 文件 385 项全过；注：Windows 下默认并发 `pnpm -r test` 曾因磁盘 IO 争抢触发未改动的 `multimodal-pipeline.test.ts` 10MB 用例 5000ms 超时，降并发 `--maxWorkers=2` 后全绿）、`pnpm --filter frontend test`（28 文件 153 项全过）、`VITE_USE_MOCK=false pnpm --filter frontend build`（151 modules）与 `git diff --check` 全部通过。
 - **人工审核**：待提交 PR 后请 `@ONFAIL`、`@Z_Wen`、`@yukacezar569-blip` 与 `@Tarnishedtaffy` 复核。
 - **遗留问题**：合入前确认与 PR `#100` 的合并顺序（如 `#100` 先合入可简单 rebase `query.ts`）。
+
+### LOG-mianyoubiaoqing-20261203-02
+
+- **时间**：2026-12-03 22:15（+08:00）
+- **工具/模型**：Antigravity / Gemini
+- **模块 / 分支 / PR**：M3 & 前端 / `fix/m3-assistant-responses-agent` / [#103](https://github.com/Tarnishedtaffy/2026gdufai/pull/103)（关联 [#102](https://github.com/Tarnishedtaffy/2026gdufai/issues/102)）
+- **任务**：汇报并修复「问问其喵」AI 对话仅支持前端固定正则匹配的问题，基于 OpenAI / DeepSeek Responses 协议（`POST /v1/responses`，不使用 `/chat/completions`）实现服务端多轮 Tool-Calling Agent 并接入前端。
+- **关键提示词**：
+  - 汇报该缺陷并提 PR 修复，协议使用 Responses API，不用 Chat Completions。
+- **代理做了什么**：
+  - 提交缺陷 Issue [#102](https://github.com/Tarnishedtaffy/2026gdufai/issues/102) 记录现状与复现步骤。
+  - 新增后端模块 `backend/src/modules/assistant/`（`types.ts`、`responses-client.ts`、`prompts/system-prompt.ts`、`tools.ts`、`service.ts`、`routes.ts`、`index.ts`），并在 `backend/src/app.ts` 注册 `POST /api/assistant/chat` 与可选测试注入 `assistantClient`。
+  - 新增前端接口封装 `frontend/src/api/assistant.ts`（`sendAssistantChat`），修改 `useAssistantChat.ts`、`AssistantView.vue`、`AssistantFloatWindow.vue`：真实模式（`VITE_USE_MOCK=false`）下默认发送多轮对话历史到 `/api/assistant/chat` 并支持返回待核对草稿卡片；离线演示模式（`isMock`）保留本地 `query.ts` 规则查账兜底。
+  - 新增 `backend/test/assistant/assistant-chat.test.ts`（9 项用例），并在 `frontend/app-assistant.test.ts` 补充真实模式多轮对话、草稿卡片及 401 鉴权用例。
+- **决策**：
+  - 严格采用无状态 `POST {baseUrl}/responses` 协议实现工具调用闭环：服务端按轮次透传上游返回的 `reasoning` 与 `function_call` 条目，并回传 `function_call_output`；响应文本优先拼接 `output[type=message].content[type=output_text].text` 以兼容 DeepSeek `/v1/responses` 实际返回格式。
+  - 将 M2 统计（`query_stats`）、账单明细（`list_transactions`）、类别字典（`get_categories`）、记账成长进度（`get_recording_progress`）、M4 预算（`get_budgets`）与 M1 草稿抽取（`create_capture_draft`）封装为 6 个受控工具，确保金额/统计以 M2 为唯一事实来源且不直接写库。
+  - 保留离线演示模式继续使用前端 `query.ts`，确保现有演示与单测不受影响。
+- **验证**：
+  - `pnpm -r typecheck`（`capture-flow` / `backend` / `frontend`）通过；
+  - `pnpm -r lint` 通过；
+  - `pnpm --filter @gduf/backend exec vitest run --maxWorkers=2`：38 个文件 386 项测试全部通过；
+  - `pnpm --filter frontend exec vitest run --maxWorkers=2`：28 个文件 151 项测试全部通过；
+  - `VITE_USE_MOCK=false pnpm --filter frontend build`：150 modules 构建通过；
+  - 真实 DeepSeek `/v1/responses` 端到端冒烟（`app.inject` + `:memory:` SQLite）：自由提问触发 `query_stats`/`get_budgets`/`list_transactions` 返回 200，对话记账触发 `create_capture_draft` 返回 200 及待核对草稿。
+- **人工审核**：PR #103 已按 `@Tarnishedtaffy` 与 `@ONFAIL` 复核意见进入修复流程（详见下一条日志）。
+- **遗留问题**：见下一条日志 `LOG-mianyoubiaoqing-20261203-03`。
+
+### LOG-mianyoubiaoqing-20261203-03
+
+- **时间**：2026-12-03 22:34（+08:00）
+- **工具/模型**：Antigravity / Gemini
+- **模块 / 分支 / PR**：M3 / 前端 / 契约 / `fix/m3-assistant-responses-agent` / [#103](https://github.com/Tarnishedtaffy/2026gdufai/pull/103)（关联 [#102](https://github.com/Tarnishedtaffy/2026gdufai/issues/102)、[#104](https://github.com/Tarnishedtaffy/2026gdufai/issues/104)）
+- **任务**：落实 PR `#103` 中 `@Tarnishedtaffy`（REQUEST_CHANGES）与 `@ONFAIL` 的全部阻塞项与非阻塞建议。
+- **关键提示词**：
+  - 读reply并修复
+- **代理做了什么**：
+  - **补齐契约变更流程（#104，v1.11）**：开具 `contract-change` Issue [#104](https://github.com/Tarnishedtaffy/2026gdufai/issues/104)，更新 `docs/contracts/module2-interface-v1.md`（头部升级至 `v1.11`、§2.6 新增 `INVALID_ASSISTANT_INPUT`、新增 §2.13 `POST /api/assistant/chat` 与数据外发边界说明、§5.1 补记 `v1.11`），并在 `backend/src/shared/errors.ts`、`frontend/src/types/contract.ts`、`routes.ts` 接入 `INVALID_ASSISTANT_INPUT`（含非法 JSON/MediaType 错误映射）。
+  - **Rebase 与 `keyword` 工具闭环**：将分支 rebase 至最新 `upstream/main`（`71ec58b`，已合入 `#101`）；保留离线模式 `planLedgerQuery` + `answerKeywordQuery` 兜底；在 `backend/src/modules/assistant/tools.ts` 为 `list_transactions` 补齐 `keyword` 入参及 `filter`、`rawText` / `rawTextTruncated` 回显；在 `prompts/system-prompt.ts` 区分统计 `meta.isEmpty=true`（「还没有记录」）、`keyword` 零命中（「未找到与该关键词相关的账单」）与中性命中，并引导特定商品/商户问句优先使用 `keyword` + `entryType="all"`。
+  - **隐私与文档加固**：在 `responses-client.ts` 请求体显式传 `store: false`（已在 DeepSeek `/v1/responses` 实测返回 `store: false`）；502 客户端仅返回通用脱敏文案，上游片段通过 `app.log.warn` 留存服务端日志；同步更新 `docs/ARCHITECTURE.md` 与 `README.md`。
+  - **测试扩充**：在 `backend/test/assistant/assistant-chat.test.ts` 新增 `store: false`、502 脱敏与服务端 warn 日志、HTTP 200 空 `output` 拦截、80ms 稳定超时、`INVALID_ASSISTANT_INPUT`（含坏 JSON）、`list_transactions` `keyword` 汇总及多用户 `u_other` 隔离测试（共 10 项）。
+- **决策**：
+  - 新增专用错误码 `INVALID_ASSISTANT_INPUT`（422）替代原复用的 `INVALID_QUERY_PARAM`，避免把 POST JSON 请求体校验语义混同于 URL 查询参数。
+  - 在 `responses-client.ts` 显式写入 `store: false` 并通过可选 logger 接收 Fastify `app.log`，既阻止支持该字段的上游留存对话，又杜绝上游报错片段泄漏到浏览器。
+- **验证**：
+  - `pnpm -r typecheck`（`capture-flow` / `backend` / `frontend`）通过；
+  - `pnpm -r lint` 通过；
+  - `pnpm --filter @gduf/backend exec vitest run --maxWorkers=2`：39 个文件 395 项全部通过（含 `assistant-chat.test.ts` 10 项）；
+  - `pnpm --filter frontend exec vitest run --maxWorkers=2`：28 个文件 154 项全部通过；
+  - `VITE_USE_MOCK=false pnpm --filter frontend build`：152 modules 构建通过；
+  - 真实 DeepSeek `/v1/responses` + `store: false` + `keyword` 端到端冒烟（「昨天喝奶茶花了多少？」）返回 200，精准触发 `list_transactions` 并准确回答 `¥18.00`。
+- **人工审核**：待推送并在 PR `#103` 逐项回复 `@Tarnishedtaffy` 与 `@ONFAIL`，并请契约维护方在 `#104` 确认。
+- **遗留问题**：`#104` 待契约维护方与受影响模块在 Issue 勾选确认后随 PR `#103` 冻结；`E:\2026gdufai-full-test` 如需实机体验本 PR 需待合入后拉取重建。

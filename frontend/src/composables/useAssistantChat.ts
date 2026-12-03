@@ -2,6 +2,7 @@ import { inject, ref, type InjectionKey, type Ref } from 'vue';
 import type { CaptureDraft } from '@gduf/capture-flow';
 import type { AssistantMessage } from '../components/AssistantCard.vue';
 import { getCategories, getStats, listTransactions } from '../api/index';
+import { sendAssistantChat, type AssistantChatTurn } from '../api/assistant';
 import { recognize } from '../api/capture';
 import { isMockEnabled } from '../api/request';
 import { DEMO_TODAY } from '../mock/data';
@@ -15,7 +16,7 @@ const WELCOME_MESSAGE: AssistantMessage = {
   id: 'welcome',
   role: 'assistant',
   kind: 'text',
-  text: '你好，我是其喵理财助手。你可以直接问我收支统计，或把记账描述发给我生成待核对草稿。',
+  text: '你好，我是其喵理财助手。你可以自由询问账单、预算与消费分析，也可以直接把记账描述发给我生成待核对草稿。',
 };
 
 export interface AssistantChatSession {
@@ -47,6 +48,13 @@ function isValidDraftList(value: unknown): value is CaptureDraft[] {
     && ((item as CaptureDraft).amount === null || typeof (item as CaptureDraft).amount === 'number'));
 }
 
+function buildChatHistory(list: readonly AssistantMessage[]): AssistantChatTurn[] {
+  return list
+    .filter(item => item.id !== 'welcome' && item.kind !== 'error' && item.text.trim() !== '')
+    .slice(-12)
+    .map(item => ({ role: item.role, content: item.text.trim() }));
+}
+
 export function createAssistantChat(
   openAccessPanel: () => void,
   defaultPrepareDrafts?: (drafts: CaptureDraft[]) => void | boolean,
@@ -71,6 +79,22 @@ export function createAssistantChat(
     busy.value = false;
   }
 
+  const deliverDrafts = (
+    drafts: unknown,
+    replyText: string,
+    run: number,
+    prepareDrafts?: (drafts: CaptureDraft[]) => void | boolean,
+  ): void => {
+    if (!isValidDraftList(drafts)) throw new Error('识别结果格式异常，请重试。');
+    const prepared = (prepareDrafts ?? defaultPrepareDrafts)?.(drafts);
+    if (run !== runId) return;
+    if (prepared === false) {
+      pushMsg({ role: 'assistant', kind: 'error', text: '草稿准备失败，请前往智能记账查看提示后再试。' });
+      return;
+    }
+    pushMsg({ role: 'assistant', kind: 'drafts', text: replyText, drafts });
+  };
+
   async function send(preset?: string, prepareDrafts?: (drafts: CaptureDraft[]) => void | boolean): Promise<void> {
     const text = (preset ?? input.value).trim();
     if (busy.value || !text) return;
@@ -84,14 +108,15 @@ export function createAssistantChat(
       if (mode.value === 'capture' && !isMock) {
         const drafts = await recognize(text, current.signal);
         if (run !== runId) return;
-        if (!isValidDraftList(drafts)) throw new Error('识别结果格式异常，请重试。');
-        const prepared = (prepareDrafts ?? defaultPrepareDrafts)?.(drafts);
+        deliverDrafts(drafts, `已为你生成 ${drafts.length} 条待确认草稿，请前往智能记账核对后再提交：`, run, prepareDrafts);
+      } else if (!isMock) {
+        const res = await sendAssistantChat(buildChatHistory(messages.value), current.signal);
         if (run !== runId) return;
-        if (prepared === false) {
-          pushMsg({ role: 'assistant', kind: 'error', text: '草稿准备失败，请前往智能记账查看提示后再试。' });
-          return;
+        if (Array.isArray(res.drafts) && res.drafts.length > 0) {
+          deliverDrafts(res.drafts, res.reply, run, prepareDrafts);
+        } else {
+          pushMsg({ role: 'assistant', kind: 'answer', text: res.reply });
         }
-        pushMsg({ role: 'assistant', kind: 'drafts', text: `已为你生成 ${drafts.length} 条待确认草稿，请前往智能记账核对后再提交：`, drafts });
       } else {
         const today = isMock ? DEMO_TODAY : nowIso().slice(0, 10);
         const plan = planLedgerQuery(text, await getCategories(), today);
