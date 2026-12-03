@@ -328,3 +328,20 @@
 - **人工审核**：待审核
 - **遗留问题**：替代 PR 待推送、等 CI；#82 作者分支保留不删
 
+### LOG-Tarnishedtaffy-20261202-07
+
+- **时间**：2026-12-02 15:20（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：前端 / `fix/fe-assistant-abort` / 待建
+- **任务**：审查最终版前端与近期合并代码，修复取消请求与 AI 对话清空的竞态问题
+- **关键提示词**：「看一下代码有没有bug可以修复或者提出issue」
+- **代理做了什么**：
+  - `frontend/src/api/request.ts`：`fetch` 因 `signal` 取消时保留原始 `AbortError`，不再包装成 `NETWORK`「网络连接失败」
+  - `frontend/src/composables/useAssistantChat.ts`：引入轮次 `runId`；`reset()` / `abort()` 递增轮次并静默在途请求，清空或离开 `/assistant` 后不再把过期查账结果、识别结果或错误追加到新对话；`finally` 仅由当前轮次复位 `busy`
+  - 识别记账时检查 `prepare` 返回值，草稿准备失败改为提示错误，不再误报「已生成 N 条草稿」
+  - `frontend/request-errors.test.ts`、`frontend/app-assistant-window.test.ts`：各补 1 条回归用例
+- **决策**：取消是正常控制流，不应产生用户可见错误；过期响应按轮次丢弃而不是按消息数组引用判断，覆盖「清空后立刻再提问」的场景
+- **验证**：`pnpm -r typecheck` / `lint` 全绿；`pnpm -r test` 通过（frontend 28 文件 148 项、backend 36 文件 375 项）；`VITE_USE_MOCK=false pnpm --filter frontend build` 成功
+- **人工审核**：待审核
+- **遗留问题**：小票回看在令牌失效时只显示「原始小票不可用」，未引导重新输入令牌，暂记为后续优化
+

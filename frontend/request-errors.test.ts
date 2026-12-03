@@ -19,6 +19,14 @@ it('204 空响应直接返回，不按 JSON 解析报 INVALID_RESPONSE', async (
   await expect(request('/api/categories/14')).resolves.toBeUndefined();
 });
 
+it('请求被取消时保留 AbortError，不伪装成网络失败', async () => {
+  const abortError = new DOMException('aborted', 'AbortError');
+  vi.stubGlobal('fetch', vi.fn(async () => { throw abortError; }));
+  const controller = new AbortController();
+  controller.abort();
+  await expect(request('/api/demo', { signal: controller.signal })).rejects.toBe(abortError);
+});
+
 it('无请求体的预算删除不声明 JSON 请求体', async () => {
   const client = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 204 }));
   vi.stubGlobal('fetch', client);

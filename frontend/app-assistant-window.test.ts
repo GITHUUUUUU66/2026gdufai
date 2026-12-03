@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { getCategories, getStats } from './src/api/index';
+import { createAssistantChat } from './src/composables/useAssistantChat';
 import { MOCK_CATEGORIES } from './src/mock/data';
 import { mockGetStats } from './src/mock/stats';
 import { allNodes, dispatch, findNode, mountApp, visibleText } from './test-support/app-renderer';
@@ -108,6 +109,19 @@ it('P4：悬浮窗口对话状态跨路由无缝保留，进入 /assistant 隐�
   } finally {
     mounted.unmount();
   }
+});
+
+it('P4：清空会话后，未完成的查账结果不会写回新一轮对话', async () => {
+  let resolveStats!: (value: Awaited<ReturnType<typeof getStats>>) => void;
+  vi.mocked(getStats).mockImplementation(() => new Promise(resolve => { resolveStats = resolve; }));
+  const chat = createAssistantChat(() => {});
+  const pending = chat.send('本月花了多少？');
+  chat.reset();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  resolveStats(mockGetStats({ dimension: 'month', month: '2026-11' }));
+  await pending;
+  expect(chat.messages.value).toHaveLength(1);
+  expect(chat.messages.value[0]?.id).toBe('welcome');
 });
 
 it('P4 新增与改造源码满足 <= 185 行及零 fetch/外链/v-html 门禁', () => {

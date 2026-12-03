@@ -69,7 +69,9 @@ export async function request<T>(path: string, config: RequestConfig = {}): Prom
       ...init,
       headers,
     });
-  } catch {
+  } catch (error: unknown) {
+    // 取消不是网络故障：保留 AbortError，交给调用方按 signal 静默处理。
+    if (init.signal?.aborted || (error as { name?: unknown } | null)?.name === 'AbortError') throw error;
     throw createApiError('NETWORK', '网络连接失败，请稍后重试');
   }
 

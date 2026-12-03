@@ -24,7 +24,7 @@ export interface AssistantChatSession {
   input: Ref<string>;
   busy: Ref<boolean>;
   messages: Ref<AssistantMessage[]>;
-  send: (preset?: string, prepareDrafts?: (drafts: CaptureDraft[]) => void) => Promise<void>;
+  send: (preset?: string, prepareDrafts?: (drafts: CaptureDraft[]) => void | boolean) => Promise<void>;
   reset: () => void;
   abort: () => void;
 }
@@ -49,7 +49,7 @@ function isValidDraftList(value: unknown): value is CaptureDraft[] {
 
 export function createAssistantChat(
   openAccessPanel: () => void,
-  defaultPrepareDrafts?: (drafts: CaptureDraft[]) => void,
+  defaultPrepareDrafts?: (drafts: CaptureDraft[]) => void | boolean,
 ): AssistantChatSession {
   const isMock = isMockEnabled();
   const mode = ref<'query' | 'capture'>('query');
@@ -57,47 +57,64 @@ export function createAssistantChat(
   const busy = ref(false);
   const messages = ref<AssistantMessage[]>([{ ...WELCOME_MESSAGE }]);
   let controller: AbortController | undefined;
+  /** 每次发送/取消递增；只有当前轮次能写回消息，避免清空或切页后残留回复。 */
+  let runId = 0;
 
   const pushMsg = (msg: Omit<AssistantMessage, 'id'>) => {
     messages.value.push({ ...msg, id: `${Date.now()}-${messages.value.length}` });
   };
 
-  async function send(preset?: string, prepareDrafts?: (drafts: CaptureDraft[]) => void): Promise<void> {
+  function cancel(): void {
+    runId += 1;
+    controller?.abort();
+    controller = undefined;
+    busy.value = false;
+  }
+
+  async function send(preset?: string, prepareDrafts?: (drafts: CaptureDraft[]) => void | boolean): Promise<void> {
     const text = (preset ?? input.value).trim();
     if (busy.value || !text) return;
     if (!preset) input.value = '';
     pushMsg({ role: 'user', kind: 'text', text });
     busy.value = true;
-    controller?.abort();
-    controller = new AbortController();
+    const run = ++runId;
+    const current = new AbortController();
+    controller = current;
     try {
       if (mode.value === 'capture' && !isMock) {
-        const drafts = await recognize(text, controller.signal);
+        const drafts = await recognize(text, current.signal);
+        if (run !== runId) return;
         if (!isValidDraftList(drafts)) throw new Error('识别结果格式异常，请重试。');
-        (prepareDrafts ?? defaultPrepareDrafts)?.(drafts);
+        const prepared = (prepareDrafts ?? defaultPrepareDrafts)?.(drafts);
+        if (run !== runId) return;
+        if (prepared === false) {
+          pushMsg({ role: 'assistant', kind: 'error', text: '草稿准备失败，请前往智能记账查看提示后再试。' });
+          return;
+        }
         pushMsg({ role: 'assistant', kind: 'drafts', text: `已为你生成 ${drafts.length} 条待确认草稿，请前往智能记账核对后再提交：`, drafts });
       } else {
         const today = isMock ? DEMO_TODAY : nowIso().slice(0, 10);
         const plan = parseQuestion(text, await getCategories(), today);
         const reply = answerQuestion(plan, await getStats(plan.query));
+        if (run !== runId) return;
         pushMsg({ role: 'assistant', kind: 'answer', text: reply });
       }
     } catch (err: unknown) {
+      if (run !== runId || current.signal.aborted) return;
       if ((err as { code?: unknown })?.code === 'UNAUTHORIZED') openAccessPanel();
       pushMsg({ role: 'assistant', kind: 'error', text: err instanceof Error ? err.message : '请求失败，请重试。' });
     } finally {
-      busy.value = false;
+      if (run === runId) busy.value = false;
     }
   }
 
   function reset(): void {
-    controller?.abort();
-    busy.value = false;
+    cancel();
     input.value = '';
     messages.value = [{ ...WELCOME_MESSAGE }];
   }
 
-  return { isMock, mode, input, busy, messages, send, reset, abort: () => controller?.abort() };
+  return { isMock, mode, input, busy, messages, send, reset, abort: cancel };
 }
 
 export function useAssistantChat(): AssistantChatSession {
