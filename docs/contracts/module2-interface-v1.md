@@ -2,9 +2,9 @@
 
 > 适用对象：模块 1（语音/文字/图片记账）、模块 3（自然语言查账）、模块 4（预算提醒，同进程）
 > 文档版本：v1.9（记账成长进度）
-> 变更依据：contract-change（v1.9 记账进度）；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
+> 变更依据：contract-change（v1.9 记账进度，#94）；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
 > 维护人：模块 2 负责人
-> 状态：v1.9 按 #79 游戏化成长推进实现，M2 契约复核待记录
+> 状态：v1.9 已合并（#94），M2 契约复核记录待补
 
 ---
 
@@ -760,7 +760,7 @@ POST /api/transactions/tx_xxx/void
    - v1.6：账单一览响应新增 `matchedTransactionId`；退款/还款中性记录返回匹配原单 id，超额退款/还款派生的普通收支记录保留原单 id（#57/#60）。
    - v1.7：新增 §2.10 M1 受控上传（`POST /api/capture/uploads`）与草稿/追问补丁抽取（`POST /api/capture/extract`）；§2.6 新增 `INVALID_UPLOAD`、`INVALID_CAPTURE_INPUT`、`CAPTURE_EMPTY_RECOGNITION`、`AI_UPSTREAM_ERROR` 四个错误码（#24）。
    - v1.8：新增 §2.11 原始小票读取（`GET /api/transactions/:id/receipt`）及 §2.6 的 `RECEIPT_NOT_FOUND`（#81）。
-   - v1.9：新增 §2.12 记账成长进度（`GET /api/stats/recording-progress`），返回累计记账天数、成长阶段与近七天明细（#79）。
+   - v1.9：新增 §2.12 记账成长进度（`GET /api/stats/recording-progress`），返回累计记账天数、成长阶段与近七天明细（#79、#94）。
 2. 模块 2 的实现在 `backend/` 下，接口以本文档为准；代码合并后如有差异，以代码为准并同步更新本文档。
 3. 模块 1 / 3 需要新增字段或接口（比如「按商户统计」），先在群里提，确认后由模块 2 加，**不要各自约定后直接改**。
 4. 联调问题优先带三样东西：`batchId` / `recordId` / 接口返回原文，方便直接查 `intake_log`。
