@@ -11,6 +11,8 @@ export interface TransactionListQuery {
   readonly cursor?: string;
   /** 默认只列正常账单；all 表示包含退款/还款的中性记录。 */
   readonly entryType?: 'normal' | 'refund' | 'repayment' | 'all';
+  /** 按商户或完整备注模糊匹配（trim 后最长 50 个 Unicode code point）。 */
+  readonly keyword?: string;
 }
 
 export interface TransactionItem {
@@ -18,6 +20,8 @@ export interface TransactionItem {
   direction: Direction;
   amountCents: number;
   merchant: string;
+  rawText: string | null;
+  rawTextTruncated: boolean;
   occurredAt: string;
   occurredDate: string;
   category: { id: number; name: string; color: string; icon: string } | null;
@@ -39,6 +43,7 @@ export interface TransactionListResult {
     to: string | null;
     direction: 'expense' | 'income' | null;
     entryType: 'normal' | 'refund' | 'repayment' | 'all';
+    keyword: string | null;
   };
   summary: { count: number; expenseCents: number; incomeCents: number };
   items: TransactionItem[];
@@ -48,6 +53,8 @@ export interface TransactionListResult {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_LIMIT = 100;
+const MAX_KEYWORD_CODE_POINTS = 50;
+const MAX_RAW_TEXT_CODE_POINTS = 200;
 
 /** 校验 YYYY-MM-DD 是真实日历日期，拒绝 2026-02-31 这类会被 Date 滚动的输入。 */
 function isCalendarDate(value: string): boolean {
@@ -63,8 +70,52 @@ function isCalendarDate(value: string): boolean {
   );
 }
 
-function invalid(message: string): never {
-  throw new AppError('INVALID_QUERY_PARAM', 422, message);
+function invalid(message: string, field?: string): never {
+  throw new AppError(
+    'INVALID_QUERY_PARAM',
+    422,
+    message,
+    field !== undefined ? { field } : undefined
+  );
+}
+
+/** 规范化 keyword：先 trim，空白视为未传（null），再按 Unicode code point 限制 50 字符。 */
+function normalizeKeyword(raw: string | undefined): string | null {
+  if (raw === undefined) {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (trimmed === '') {
+    return null;
+  }
+  if ([...trimmed].length > MAX_KEYWORD_CODE_POINTS) {
+    invalid(`keyword 最长 ${MAX_KEYWORD_CODE_POINTS} 个字符`, 'keyword');
+  }
+  return trimmed;
+}
+
+/** 转义 SQL LIKE 通配符：必须先替换反斜杠，再替换 % 与 _。 */
+function escapeLikePattern(keyword: string): string {
+  return keyword.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
+}
+
+/** 生成入库原文快照的预览前缀：先 trim，空值归一 null，超 200 code point 截断。 */
+function formatRawTextPreview(note: string | null): { rawText: string | null; rawTextTruncated: boolean } {
+  if (note === null) {
+    return { rawText: null, rawTextTruncated: false };
+  }
+  const trimmed = note.trim();
+  if (trimmed === '') {
+    return { rawText: null, rawTextTruncated: false };
+  }
+  const codePoints = [...trimmed];
+  if (codePoints.length > MAX_RAW_TEXT_CODE_POINTS) {
+    return {
+      rawText: codePoints.slice(0, MAX_RAW_TEXT_CODE_POINTS).join(''),
+      rawTextTruncated: true
+    };
+  }
+  return { rawText: trimmed, rawTextTruncated: false };
 }
 
 function encodeCursor(date: string, id: string): string {
@@ -95,6 +146,7 @@ interface ListRow {
   direction: Direction;
   amount_cents: number;
   merchant: string;
+  note: string | null;
   occurred_at: string;
   occurred_date: string;
   category_confidence: number | null;
@@ -125,6 +177,7 @@ export function listTransactions(db: Db, userId: string, query: TransactionListQ
   if (query.from !== undefined && query.to !== undefined && query.from > query.to) {
     invalid('from 不能晚于 to');
   }
+  const keyword = normalizeKeyword(query.keyword);
 
   const filterConditions: string[] = [];
   const filterParams: Array<string | number> = [];
@@ -143,6 +196,11 @@ export function listTransactions(db: Db, userId: string, query: TransactionListQ
   if (query.direction !== undefined) {
     filterConditions.push('t.direction = ?');
     filterParams.push(query.direction);
+  }
+  if (keyword !== null) {
+    const likePattern = `%${escapeLikePattern(keyword)}%`;
+    filterConditions.push("(t.merchant LIKE ? ESCAPE '\\' OR t.note LIKE ? ESCAPE '\\')");
+    filterParams.push(likePattern, likePattern);
   }
 
   const entryType = query.entryType ?? 'normal';
@@ -176,7 +234,7 @@ export function listTransactions(db: Db, userId: string, query: TransactionListQ
 
   const rows = db
     .prepare(
-      `SELECT t.id, t.direction, t.amount_cents, t.merchant, t.occurred_at, t.occurred_date,
+      `SELECT t.id, t.direction, t.amount_cents, t.merchant, t.note, t.occurred_at, t.occurred_date,
               t.category_confidence, t.source_modality, t.source_ref, t.status, t.anomaly_flag, t.entry_type,
               t.settled_at, t.matched_transaction_id,
               c.id AS category_id, c.name AS category_name, c.color AS category_color, c.icon AS category_icon
@@ -202,31 +260,36 @@ export function listTransactions(db: Db, userId: string, query: TransactionListQ
     )
     .get(...summaryParams) as { count: number; expense_cents: number; income_cents: number };
 
-  const items: TransactionItem[] = pageRows.map((row) => ({
-    id: row.id,
-    direction: row.direction,
-    amountCents: row.amount_cents,
-    merchant: row.merchant,
-    occurredAt: row.occurred_at,
-    occurredDate: row.occurred_date,
-    category:
-      row.category_id === null || row.category_name === null
-        ? null
-        : {
-            id: row.category_id,
-            name: row.category_name,
-            color: row.category_color ?? '#6B7280',
-            icon: row.category_icon ?? ''
-          },
-    categoryConfidence: row.category_confidence,
-    sourceModality: row.source_modality,
-    sourceRef: row.source_ref,
-    status: row.status,
-    anomalyFlag: row.anomaly_flag === 1,
-    entryType: row.entry_type,
-    settledAt: row.settled_at,
-    matchedTransactionId: row.matched_transaction_id
-  }));
+  const items: TransactionItem[] = pageRows.map((row) => {
+    const preview = formatRawTextPreview(row.note);
+    return {
+      id: row.id,
+      direction: row.direction,
+      amountCents: row.amount_cents,
+      merchant: row.merchant,
+      rawText: preview.rawText,
+      rawTextTruncated: preview.rawTextTruncated,
+      occurredAt: row.occurred_at,
+      occurredDate: row.occurred_date,
+      category:
+        row.category_id === null || row.category_name === null
+          ? null
+          : {
+              id: row.category_id,
+              name: row.category_name,
+              color: row.category_color ?? '#6B7280',
+              icon: row.category_icon ?? ''
+            },
+      categoryConfidence: row.category_confidence,
+      sourceModality: row.source_modality,
+      sourceRef: row.source_ref,
+      status: row.status,
+      anomalyFlag: row.anomaly_flag === 1,
+      entryType: row.entry_type,
+      settledAt: row.settled_at,
+      matchedTransactionId: row.matched_transaction_id
+    };
+  });
 
   const anyRow = db
     .prepare(
@@ -242,7 +305,8 @@ export function listTransactions(db: Db, userId: string, query: TransactionListQ
       from: query.from ?? null,
       to: query.to ?? null,
       direction: query.direction ?? null,
-      entryType
+      entryType,
+      keyword
     },
     summary: {
       count: summaryRow.count,

@@ -4,8 +4,52 @@ import type {
   TransactionListResponse,
   TransactionQuery,
 } from '../types/contract';
+import { createApiError } from '../api/request';
 import { MOCK_CATEGORIES } from './data';
 import { storeTransactions } from './store';
+
+const MAX_KEYWORD_CODE_POINTS = 50;
+const MAX_RAW_TEXT_CODE_POINTS = 200;
+
+function normalizeKeyword(raw: string | null | undefined): string | null {
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (trimmed === '') {
+    return null;
+  }
+  if ([...trimmed].length > MAX_KEYWORD_CODE_POINTS) {
+    throw createApiError('INVALID_QUERY_PARAM', `keyword 最长 ${MAX_KEYWORD_CODE_POINTS} 个字符`, 'keyword');
+  }
+  return trimmed;
+}
+
+function formatRawTextPreview(rawText: string | null | undefined): {
+  rawText: string | null;
+  rawTextTruncated: boolean;
+} {
+  if (typeof rawText !== 'string') {
+    return { rawText: null, rawTextTruncated: false };
+  }
+  const trimmed = rawText.trim();
+  if (trimmed === '') {
+    return { rawText: null, rawTextTruncated: false };
+  }
+  const codePoints = [...trimmed];
+  if (codePoints.length > MAX_RAW_TEXT_CODE_POINTS) {
+    return {
+      rawText: codePoints.slice(0, MAX_RAW_TEXT_CODE_POINTS).join(''),
+      rawTextTruncated: true,
+    };
+  }
+  return { rawText: trimmed, rawTextTruncated: false };
+}
+
+/** 模拟 SQLite LIKE 对 ASCII 大小写不敏感、对中文按字面匹配。 */
+function foldAscii(value: string): string {
+  return value.replace(/[A-Z]/g, (ch) => ch.toLowerCase());
+}
 
 export { mockDeleteBudget, mockGetBudgets, mockPutBudget } from './budget';
 
@@ -42,6 +86,8 @@ export function mockGetCategories(): CategoryItem[] {
 export function mockListTransactions(query: TransactionQuery): TransactionListResponse {
   const limit = query.limit ?? 10;
   const entryType = query.entryType ?? 'normal';
+  const keyword = normalizeKeyword(query.keyword);
+  const foldedKeyword = keyword === null ? null : foldAscii(keyword);
   const filtered: TransactionItem[] = [];
   let summaryExpenseCents = 0;
   let summaryIncomeCents = 0;
@@ -66,6 +112,13 @@ export function mockListTransactions(query: TransactionQuery): TransactionListRe
     if (entryType !== 'all' && (tx.entryType ?? 'normal') !== entryType) {
       continue;
     }
+    if (foldedKeyword !== null) {
+      const merchant = foldAscii(tx.merchant ?? '');
+      const note = foldAscii(tx.rawText ?? '');
+      if (!merchant.includes(foldedKeyword) && !note.includes(foldedKeyword)) {
+        continue;
+      }
+    }
     if ((tx.entryType ?? 'normal') === 'normal') {
       summaryCount += 1;
       if (tx.direction === 'expense') {
@@ -78,12 +131,17 @@ export function mockListTransactions(query: TransactionQuery): TransactionListRe
   }
 
   const startIdx = query.cursor ? Math.max(0, Number(query.cursor) || 0) : 0;
-  // 对齐真实列表：每条必回 entryType 与 matchedTransactionId（缺省视为 normal / null）。
-  const items = filtered.slice(startIdx, startIdx + limit).map((tx) => ({
-    ...tx,
-    entryType: tx.entryType ?? 'normal',
-    matchedTransactionId: tx.matchedTransactionId ?? null,
-  }));
+  // 对齐真实列表：每条必回 entryType、matchedTransactionId 与 rawText 预览。
+  const items = filtered.slice(startIdx, startIdx + limit).map((tx) => {
+    const preview = formatRawTextPreview(tx.rawText);
+    return {
+      ...tx,
+      rawText: preview.rawText,
+      rawTextTruncated: preview.rawTextTruncated,
+      entryType: tx.entryType ?? 'normal',
+      matchedTransactionId: tx.matchedTransactionId ?? null,
+    };
+  });
   const nextIdx = startIdx + items.length;
   const hasMore = nextIdx < filtered.length;
 
@@ -94,6 +152,7 @@ export function mockListTransactions(query: TransactionQuery): TransactionListRe
       to: query.to ?? null,
       direction: query.direction ?? null,
       entryType: query.entryType ?? 'normal',
+      keyword,
     },
     summary: {
       expenseCents: summaryExpenseCents,

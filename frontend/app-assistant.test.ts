@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick, provide } from 'vue';
-import { getCategories, getStats } from './src/api/index';
+import { getCategories, getStats, listTransactions } from './src/api/index';
 import { MOCK_CATEGORIES } from './src/mock/data';
 import { mockGetStats } from './src/mock/stats';
 import AssistantView from './src/views/AssistantView.vue';
@@ -12,6 +12,7 @@ vi.mock('./src/api/index', async importOriginal => ({
   ...(await importOriginal<typeof import('./src/api/index')>()),
   getCategories: vi.fn(),
   getStats: vi.fn(),
+  listTransactions: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -27,7 +28,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('自然语言查账走 parseQuestion + getStats + answerQuestion 并渲染结果卡，空输入不触发请求', async () => {
+it('自然语言查账走 planLedgerQuery：类别走 getStats，商品词走 listTransactions(keyword)', async () => {
+  vi.mocked(listTransactions).mockResolvedValue({
+    filter: { categoryId: null, from: null, to: null, direction: null, entryType: 'all', keyword: '奶茶' },
+    summary: { count: 2, expenseCents: 3300, incomeCents: 0 },
+    items: [],
+    page: { limit: 5, hasMore: false, nextCursor: null },
+    meta: { unit: 'cent', isEmpty: false },
+  });
   const mounted = mountUi(AssistantView, {});
   try {
     const form = allNodes(mounted.root).find(node => node.kind === 'form')!;
@@ -43,6 +51,17 @@ it('自然语言查账走 parseQuestion + getStats + answerQuestion 并渲染结
     expect(getCategories).toHaveBeenCalled();
     expect(getStats).toHaveBeenCalled();
     expect(visibleText(mounted.root)).toContain('上个月餐饮支出为');
+
+    await dispatch(input, 'input', '这个月买奶茶花了多少钱？');
+    await dispatch(form, 'submit');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await nextTick();
+
+    expect(listTransactions).toHaveBeenCalledWith(
+      expect.objectContaining({ keyword: '奶茶', entryType: 'all', direction: 'expense' }),
+      expect.any(AbortSignal),
+    );
+    expect(visibleText(mounted.root)).toContain('¥33.00');
   } finally {
     mounted.unmount();
   }

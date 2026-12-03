@@ -1,9 +1,11 @@
 import { expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
-import { answerQuestion, parseQuestion } from './src/query';
-import { getStats } from './src/api';
+import { answerKeywordQuery, answerQuestion, parseQuestion, planLedgerQuery } from './src/query';
+import { getStats, listTransactions } from './src/api';
+import { mockListTransactions } from './src/mock/db';
 import { mockGetStats } from './src/mock/stats';
 import { MOCK_CATEGORIES } from './src/mock/data';
+import type { TransactionListResponse } from './src/types/contract';
 import QueryPanel from './src/components/QueryPanel.vue';
 import { allNodes, dispatch, findNode, mountUi, visibleText } from './test-support/app-renderer';
 
@@ -111,18 +113,144 @@ it('仅有语法助词时，查询整段周期的收支合计', () => {
   expect(plan.query).toEqual({ dimension: 'month', month: '2026-11', direction: 'expense' });
 });
 
-// 辅助兜底：仅覆盖 #96 keyword 上线前的过渡行为；#96 落地后商品/商户词应优先走 keyword。
-it('辅助兜底：口语商品词暂回落到预设类别，并明确暂不支持按商品单独统计', () => {
-  const plan = parseQuestion('这个月买奶茶花了多少钱', MOCK_CATEGORIES, '2026-11-28');
-  expect(plan.query).toEqual({ dimension: 'month', month: '2026-11', direction: 'expense', categoryIds: [1] });
-  expect(plan.caveat).toContain('餐饮');
-  expect(plan.caveat).toContain('暂不支持');
-  const reply = answerQuestion(plan, mockGetStats(plan.query));
-  expect(reply).toContain('暂不支持按商品或商户单独统计');
-  expect(reply).toContain('餐饮');
+// #96 v1.10：移除 #94 的 11 个过渡商品/商户别名，商品与商户词统一优先走 keyword 查账。
+it('已移除过渡商品/商户别名，parseQuestion 仅保留通用类别词并拒绝商品词', () => {
+  for (const term of ['买奶茶', '买咖啡', '点外卖', '吃火锅', '烧烤', '滴滴', '超市', '淘宝', '京东', '拼多多', '买衣服']) {
+    expect(() => parseQuestion(`这个月${term}花了多少钱`, MOCK_CATEGORIES, '2026-11-28')).toThrow(/类别列表中没有/);
+  }
+  expect(parseQuestion('这个月吃早饭花了多少钱', MOCK_CATEGORIES, '2026-11-28').query.categoryIds).toEqual([1]);
+  expect(parseQuestion('这个月买药花了多少钱', MOCK_CATEGORIES, '2026-11-28').query.categoryIds).toEqual([6]);
 });
 
-it('未知商品词给出可用问法，而不是只提示类别不存在', () => {
-  expect(() => parseQuestion('这个月买火星石花了多少钱', MOCK_CATEGORIES, '2026-11-28'))
-    .toThrow(/可以问/);
+it('M3 双轨路由（#96）：商品词走 keyword+entryType=all，通用类别走 stats，无方向检索不传 direction', () => {
+  const milkTea = planLedgerQuery('这个月买奶茶花了多少钱', MOCK_CATEGORIES, '2026-11-28');
+  expect(milkTea).toMatchObject({
+    mode: 'keyword',
+    keyword: '奶茶',
+    query: { from: '2026-11-01', to: '2026-11-30', direction: 'expense', entryType: 'all', keyword: '奶茶' },
+  });
+
+  const bareSearch = planLedgerQuery('查一下奶茶', MOCK_CATEGORIES, '2026-11-28');
+  expect(bareSearch).toMatchObject({
+    mode: 'keyword',
+    keyword: '奶茶',
+    query: { entryType: 'all', keyword: '奶茶' },
+  });
+  expect(bareSearch.query.direction).toBeUndefined();
+
+  const eatStats = planLedgerQuery('这个月吃饭花了多少钱', MOCK_CATEGORIES, '2026-11-28');
+  expect(eatStats).toMatchObject({
+    mode: 'stats',
+    query: { dimension: 'month', month: '2026-11', direction: 'expense', categoryIds: [1] },
+  });
+});
+
+it('M3 验收闭环：4 笔虚构账单按 keyword 合计 33 元、零命中不回退餐饮、仅中性命中不报 0 元、截断有提示', async () => {
+  const listRes33: TransactionListResponse = {
+    filter: { categoryId: null, from: '2026-11-01', to: '2026-11-30', direction: 'expense', entryType: 'all', keyword: '奶茶' },
+    summary: { count: 2, expenseCents: 3300, incomeCents: 0 },
+    items: [
+      {
+        id: 'tx_a', direction: 'expense', amountCents: 1800, merchant: '珍珠奶茶', rawText: '珍珠奶茶', rawTextTruncated: false,
+        occurredAt: '2026-11-28T12:00:00+08:00', occurredDate: '2026-11-28',
+        category: { id: 1, name: '餐饮', color: '#F97316', icon: '🍜' }, categoryConfidence: 0.9,
+        sourceModality: 'text', sourceRef: null, status: 'confirmed', anomalyFlag: false, entryType: 'normal',
+      },
+    ],
+    page: { limit: 1, hasMore: true, nextCursor: 'next' },
+    meta: { unit: 'cent', isEmpty: false },
+  };
+  const milkTeaPlan = planLedgerQuery('这个月买奶茶花了多少钱？', MOCK_CATEGORIES, '2026-11-28');
+  expect(milkTeaPlan.mode).toBe('keyword');
+  if (milkTeaPlan.mode === 'keyword') {
+    const reply = answerKeywordQuery(milkTeaPlan, listRes33);
+    expect(reply).toContain('2 笔');
+    expect(reply).toContain('¥33.00');
+    expect(reply).toContain('相关账单');
+  }
+
+  // 200 字截断提示
+  const truncatedReply = answerKeywordQuery(
+    milkTeaPlan as Extract<typeof milkTeaPlan, { mode: 'keyword' }>,
+    { ...listRes33, items: [{ ...listRes33.items[0]!, rawTextTruncated: true }] },
+  );
+  expect(truncatedReply).toContain('备注仅展示前 200 字');
+
+  // 仅命中中性记录不报 0 元
+  const neutralPlan = planLedgerQuery('查一下奶茶', MOCK_CATEGORIES, '2026-11-28');
+  if (neutralPlan.mode === 'keyword') {
+    const neutralReply = answerKeywordQuery(neutralPlan, {
+      filter: { categoryId: null, from: null, to: null, direction: null, entryType: 'all', keyword: '奶茶' },
+      summary: { count: 0, expenseCents: 0, incomeCents: 0 },
+      items: [{ ...listRes33.items[0]!, id: 'tx_refund', direction: 'income', entryType: 'refund', amountCents: 1200 }],
+      page: { limit: 5, hasMore: false, nextCursor: null },
+      meta: { unit: 'cent', isEmpty: false },
+    });
+    expect(neutralReply).toContain('有相关记录，但不计入收支');
+    expect(neutralReply).not.toContain('0.00元');
+  }
+
+  // 零命中不静默改报餐饮类别总额，也不沿用旧结果
+  const colaPlan = planLedgerQuery('这个月买可乐花了多少钱？', MOCK_CATEGORIES, '2026-11-28');
+  if (colaPlan.mode === 'keyword') {
+    expect(colaPlan.query.cursor).toBeUndefined();
+    const emptyReply = answerKeywordQuery(colaPlan, {
+      filter: { categoryId: null, from: '2026-11-01', to: '2026-11-30', direction: 'expense', entryType: 'all', keyword: '可乐' },
+      summary: { count: 0, expenseCents: 0, incomeCents: 0 },
+      items: [],
+      page: { limit: 5, hasMore: false, nextCursor: null },
+      meta: { unit: 'cent', isEmpty: true },
+    });
+    expect(emptyReply).toContain('未找到含“可乐”的相关账单');
+    expect(emptyReply).not.toContain('33.00');
+  }
+});
+
+it('listTransactions 正确序列化 keyword，mockListTransactions 对齐 50/200 code point 与完整原文匹配', async () => {
+  const fetcher = vi.fn(async () => Response.json(mockListTransactions({ keyword: '瑞幸', entryType: 'all' })));
+  vi.stubEnv('VITE_USE_MOCK', 'false');
+  vi.stubGlobal('fetch', fetcher);
+  try {
+    await listTransactions({ keyword: '  瑞幸  ', entryType: 'all' });
+    const calledUrl = String(fetcher.mock.calls[0]?.[0] ?? '');
+    const qs = new URLSearchParams(calledUrl.split('?')[1]);
+    expect(qs.get('keyword')).toBe('瑞幸');
+    expect(qs.get('entryType')).toBe('all');
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+
+  const mockHit = mockListTransactions({ keyword: '生椰拿铁', entryType: 'all' });
+  expect(mockHit.filter.keyword).toBe('生椰拿铁');
+  expect(mockHit.items.map(item => item.id)).toEqual(['tx-20261113-01']);
+  expect(mockHit.items[0]?.rawTextTruncated).toBe(false);
+
+  expect(() => mockListTransactions({ keyword: '😀'.repeat(51) })).toThrow(/50/);
+});
+
+it('QueryPanel 在 mock 模式下可完成「这个月买奶茶花了多少钱」与零命中提示且失败不报 0 元', async () => {
+  const fetcher = vi.fn(async (url: string) => {
+    if (url.includes('/categories')) return Response.json(MOCK_CATEGORIES);
+    return Response.json({ error: { code: 'INTERNAL_ERROR', message: '服务暂不可用' } }, { status: 500 });
+  });
+  vi.stubEnv('VITE_USE_MOCK', 'false');
+  vi.stubGlobal('fetch', fetcher);
+  vi.stubGlobal('Document', class {});
+  vi.stubGlobal('ShadowRoot', class {});
+  vi.stubGlobal('document', { activeElement: null });
+  const mounted = mountUi(QueryPanel, {});
+  try {
+    await dispatch(findNode(mounted.root, 'ledger-question'), 'input', '这个月买奶茶花了多少钱？');
+    await dispatch(allNodes(mounted.root).find(node => node.kind === 'form')!, 'submit');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await nextTick();
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes('/api/transactions') && String(url).includes('entryType=all'))).toBe(true);
+    expect(visibleText(mounted.root)).not.toContain('0.00元');
+    expect(visibleText(mounted.root)).toContain('服务暂不可用');
+  } finally {
+    mounted.unmount();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
 });

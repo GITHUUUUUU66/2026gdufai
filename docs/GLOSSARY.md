@@ -40,7 +40,7 @@
 | 聊天时间 | `chatAt` | 记录级，该条消息发出时刻；缺省用 `sentAt` 兜底 | 「消息时间」与 `sentAt` 混用 |
 | 发生时间 | `occurredAt` | 消费实际发生的时刻（ISO-8601，`+08:00`） | 「记账时间」「创建时间」 |
 | 发生日期 | `occurred_date` / `occurredDate` | 由发生时间按 `Asia/Shanghai` 截取的日期，统计口径字段 | — |
-| 原始文本 | `rawText` | 用户输入原文或语音转写结果 | 「描述」 |
+| 原始文本 | `rawText` | 用户输入原文或语音转写结果；持久化列为 `transactions.note`（入库快照，`PATCH` 不更新 `note`），账单一览出站沿用 `rawText` 返回截断预览 | 「描述」 |
 | 输入形态 | `modality` | `text` / `voice` / `image` | 「来源类型」「渠道」 |
 | 源文件引用 | `sourceRef` | 语音/图片文件路径；不得内联 base64 | 「附件内容」 |
 | 抽取置信度 | `confidence` | M1 对整条抽取的置信度，0–1，仅参考 | 与「分类置信度」混用 |

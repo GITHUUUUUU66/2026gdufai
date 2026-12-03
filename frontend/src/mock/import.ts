@@ -104,6 +104,7 @@ function evaluateRecord(record: ImportRecord): ImportResultItem {
     direction: effectiveDirection,
     amountCents,
     merchant: record.merchant,
+    rawText: record.rawText,
     occurredAt: finalOccurredAt,
     occurredDate: toDateKey(finalOccurredAt),
     category: { id: cat.id, name: cat.name, color: cat.color, icon: cat.icon },

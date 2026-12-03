@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { inject, ref } from 'vue';
-import { getCategories, getStats } from '../api';
+import { getCategories, getStats, listTransactions } from '../api';
 import { isMockEnabled } from '../api/request';
 import { DEMO_TODAY } from '../mock/data';
-import { parseQuestion, answerQuestion } from '../query';
+import { answerKeywordQuery, answerQuestion, planLedgerQuery } from '../query';
 import { nowIso } from '../utils/datetime';
 
 const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
@@ -16,8 +16,10 @@ async function ask(): Promise<void> {
   busy.value = true;
   result.value = '';
   try {
-    const plan = parseQuestion(question.value, await getCategories(), isMockEnabled() ? DEMO_TODAY : nowIso().slice(0, 10));
-    result.value = answerQuestion(plan, await getStats(plan.query));
+    const plan = planLedgerQuery(question.value, await getCategories(), isMockEnabled() ? DEMO_TODAY : nowIso().slice(0, 10));
+    result.value = plan.mode === 'stats'
+      ? answerQuestion(plan, await getStats(plan.query))
+      : answerKeywordQuery(plan, await listTransactions(plan.query));
   } catch (error) {
     if ((error as { code?: unknown })?.code === 'UNAUTHORIZED') openAccessPanel();
     result.value = error instanceof Error ? error.message : '查账失败，请重试。';

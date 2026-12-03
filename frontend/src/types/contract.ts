@@ -178,6 +178,7 @@ export interface TransactionFilter {
   to: string | null;
   direction: Direction | null;
   entryType: 'normal' | 'refund' | 'repayment' | 'all';
+  keyword: string | null;
 }
 
 export interface TransactionSummary {
@@ -191,6 +192,9 @@ export interface TransactionItem {
   direction: Direction;
   amountCents: number;
   merchant: string | null;
+  /** 契约 §2.3 v1.10：入库原文快照前缀（先 trim 再截断 200 code point，PATCH 不更新）。 */
+  rawText?: string | null;
+  rawTextTruncated?: boolean;
   occurredAt: string;
   occurredDate: string;
   category: CategoryRef | null;
@@ -277,4 +281,5 @@ export interface TransactionQuery {
   from?: string | null;
   to?: string | null;
   entryType?: 'normal' | 'refund' | 'repayment' | 'all';
+  keyword?: string | null;
 }

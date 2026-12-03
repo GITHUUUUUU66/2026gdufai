@@ -1,11 +1,11 @@
 import { inject, ref, type InjectionKey, type Ref } from 'vue';
 import type { CaptureDraft } from '@gduf/capture-flow';
 import type { AssistantMessage } from '../components/AssistantCard.vue';
-import { getCategories, getStats } from '../api/index';
+import { getCategories, getStats, listTransactions } from '../api/index';
 import { recognize } from '../api/capture';
 import { isMockEnabled } from '../api/request';
 import { DEMO_TODAY } from '../mock/data';
-import { answerQuestion, parseQuestion } from '../query';
+import { answerKeywordQuery, answerQuestion, planLedgerQuery } from '../query';
 import { nowIso } from '../utils/datetime';
 
 export const QUICK_PROMPTS = ['本月花了多少？', '上个月吃饭花了多少？', '近 7 天哪类花得最多？', '今天有几笔？'] as const;
@@ -94,8 +94,10 @@ export function createAssistantChat(
         pushMsg({ role: 'assistant', kind: 'drafts', text: `已为你生成 ${drafts.length} 条待确认草稿，请前往智能记账核对后再提交：`, drafts });
       } else {
         const today = isMock ? DEMO_TODAY : nowIso().slice(0, 10);
-        const plan = parseQuestion(text, await getCategories(), today);
-        const reply = answerQuestion(plan, await getStats(plan.query));
+        const plan = planLedgerQuery(text, await getCategories(), today);
+        const reply = plan.mode === 'stats'
+          ? answerQuestion(plan, await getStats(plan.query))
+          : answerKeywordQuery(plan, await listTransactions(plan.query, current.signal));
         if (run !== runId) return;
         pushMsg({ role: 'assistant', kind: 'answer', text: reply });
       }

@@ -287,3 +287,22 @@
 - **验证**：`pnpm -r typecheck`、`pnpm -r lint`、`pnpm --filter @gduf/backend exec vitest run`、`pnpm --filter frontend exec vitest run`、`VITE_USE_MOCK=false pnpm --filter frontend build`、`git diff --check` 与 LF/EOF 检查全部通过。
 - **人工审核**：PR #35 修复已推送并回复 `@Tarnishedtaffy` 与 `@ONFAIL`；PR #53 已复核确认；等待 `@Tarnishedtaffy` 在 `#24` 勾选前端确认及契约正文落地后转 Ready。
 - **遗留问题**：契约文档 §2.10 与 §2.6 4 个错误码待 `#24` 冻结后写入 `docs/contracts/module2-interface-v1.md`；`#6` 前端附件联调与端到端验收待后端路由合入后继续推进。
+
+### LOG-mianyoubiaoqing-20261203-01
+
+- **时间**：2026-12-03 21:24（+08:00）
+- **工具/模型**：Antigravity / Gemini 4 Neon
+- **模块 / 分支 / PR**：M2 / M3 / 前端 / 契约 / `feat/m2-transactions-keyword` / 待建（关联 `#96`、`#79`、`#97`、`#100`）
+- **任务**：按 `#96`（`v1.10`）三方冻结口径（M2 `@ONFAIL`、M3 `@yukacezar569-blip`、前端/reviewer `@Tarnishedtaffy`）基于最新 `upstream/main`（`70770a2`）完成 `GET /api/transactions` `keyword` 筛选、`items[].rawText` / `rawTextTruncated` 回显及 M3 双轨查账闭环实现。
+- **关键提示词**：
+  - 确认，立刻实现96号pr
+- **代理做了什么**：
+  - **契约与术语**：更新 `docs/contracts/module2-interface-v1.md`（仅改头部至 `v1.10`、§2.3 与 §5，保持 §2.6 不变）与 `docs/GLOSSARY.md`（`rawText` 补充持久化列 `transactions.note` 与入库快照语义）。
+  - **M2 后端（`backend/src/modules/ledger/transactions.ts`、`routes.ts`）**：新增可选 `keyword` 参数（先 `trim`、空归一 `null`、50 code point 上限报 `422 INVALID_QUERY_PARAM` `field: 'keyword'`、重复/非字符串走 `firstValue`）、按先 `\` 再 `%`/`_` 转义的参数化 `(t.merchant LIKE ? ESCAPE '\' OR t.note LIKE ? ESCAPE '\')` 匹配完整 `transactions.note`、`items[].rawText` 先 `trim` 再按 200 code point 截断及 `rawTextTruncated` 回显，并在 `backend/test/m2/transactions-keyword.test.ts` 补齐 8 组覆盖全部验收用例的测试。
+  - **前端与 M3（`types/contract.ts`、`api/index.ts`、`mock/db.ts`、`mock/data.ts`、`mock/import.ts`、`mock/refund.ts`、`query.ts`、`utils/query-time.ts`、`utils/query-answer.ts`、`QueryPanel.vue`、`useAssistantChat.ts`）**：补齐 `filter.keyword` 与 `rawText`/`rawTextTruncated` 类型、序列化与 mock；在 `query.ts` 移除 `#94` 遗留的全部 11 个商品/商户过渡别名，新增 `planLedgerQuery` / `answerKeywordQuery`（商品词走 `keyword` + `entryType=all`、仅明确方向传 `direction`、零命中不回退类别、仅中性命中答「有相关记录，但不计入收支」、截断标注前 200 字提示），并拆出 `query-time.ts` / `query-answer.ts` 满足单文件 `<= 200` 行静态扫描，同步更新 `app-query.test.ts`、`app-assistant.test.ts`、`bugtest.test.ts`。
+- **决策**：
+  - 将 `query.ts` 的时间解析与回答组装分别拆入 `frontend/src/utils/query-time.ts` 与 `frontend/src/utils/query-answer.ts`，使每个前端源文件严格满足 `bugtest.test.ts` `<= 200` 行硬约束。
+  - 因提交时 PR `#100` 尚未合并，基于当前 `upstream/main` 一并移除全部 11 个过渡商品/商户别名，避免同一问句双口径冲突。
+- **验证**：`pnpm -r typecheck`（`capture-flow` / `backend` / `frontend`）、`pnpm -r lint`、`pnpm --filter @gduf/backend exec vitest run --maxWorkers=2`（38 文件 385 项全过；注：Windows 下默认并发 `pnpm -r test` 曾因磁盘 IO 争抢触发未改动的 `multimodal-pipeline.test.ts` 10MB 用例 5000ms 超时，降并发 `--maxWorkers=2` 后全绿）、`pnpm --filter frontend test`（28 文件 153 项全过）、`VITE_USE_MOCK=false pnpm --filter frontend build`（151 modules）与 `git diff --check` 全部通过。
+- **人工审核**：待提交 PR 后请 `@ONFAIL`、`@Z_Wen`、`@yukacezar569-blip` 与 `@Tarnishedtaffy` 复核。
+- **遗留问题**：合入前确认与 PR `#100` 的合并顺序（如 `#100` 先合入可简单 rebase `query.ts`）。

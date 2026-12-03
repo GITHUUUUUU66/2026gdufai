@@ -1,10 +1,10 @@
 # 模块 2 接口交接文档
 
 > 适用对象：模块 1（语音/文字/图片记账）、模块 3（自然语言查账）、模块 4（预算提醒，同进程）
-> 文档版本：v1.9（记账成长进度）
-> 变更依据：contract-change（v1.9 记账进度，#94）；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
+> 文档版本：v1.10（账单关键词筛选与原文预览回显）
+> 变更依据：contract-change issue #96（v1.10）；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
 > 维护人：模块 2 负责人
-> 状态：v1.9 已合并（#94），M2 契约复核记录待补
+> 状态：v1.10 按 #96 三方确认冻结并实现（M2 @ONFAIL、M3 @yukacezar569-blip、前端/reviewer @Tarnishedtaffy）
 
 ---
 
@@ -299,14 +299,16 @@
 | `direction` | `expense` \| `income`，默认全部 |
 | `limit` | 默认 20，上限 100 |
 | `entryType` | 默认 `normal`；可选 `all`（含退款/还款中性记录）、`refund`、`repayment` |
+| `keyword` | 可选（v1.10 新增）；按 `merchant` 或完整 `transactions.note` 子串模糊匹配（不搜 `category.name`）。先 `trim`，空串/纯空白视为未传，按 Unicode code point 上限 50（51 及以上返回 `422 INVALID_QUERY_PARAM`，`field: "keyword"`）；重复参数或非字符串沿用 `firstValue` 取首值，仍非字符串按未传处理 |
 | `cursor` | 上一页返回的 `nextCursor`，首页不传 |
 
 ```jsonc
 {
-  "filter": { "categoryId": 1, "from": "2026-11-01", "to": "2026-11-30", "direction": "expense", "entryType": "normal" },
+  "filter": { "categoryId": 1, "from": "2026-11-01", "to": "2026-11-30", "direction": "expense", "entryType": "normal", "keyword": null },
   "summary": { "count": 23, "expenseCents": 98000, "incomeCents": 0 },
   "items": [
     { "id": "tx_...", "amountCents": 3250, "merchant": "瑞幸咖啡",
+      "rawText": "下午瑞幸咖啡生椰拿铁", "rawTextTruncated": false,
       "occurredAt": "2026-11-14T12:30:00+08:00", "occurredDate": "2026-11-14",
       "direction": "expense",
       "category": { "id": 1, "name": "餐饮", "color": "#F97316", "icon": "🍜" },
@@ -321,8 +323,11 @@
 
 - `summary` 是**整个筛选集**的合计，不是本页；
 - `summary` **恒只统计 `entry_type='normal'` 且满足 `entryType` 筛选**的记录，中性记录只出现在 `items` 中；因此 `entryType=all` 或 `entryType=refund` 时，`summary.count` 可能与 `items` 条数不一致，金额字段也不含中性记录。
+- `keyword` 匹配口径（v1.10）：SQLite `LIKE` 对 ASCII 大小写不敏感、对中文按字面；先转义 `\` 再转义 `%` 和 `_`，参数化使用 `(t.merchant LIKE ? ESCAPE '\' OR t.note LIKE ? ESCAPE '\')` 并与其他筛选条件 `AND`；匹配数据库完整 `transactions.note`（命中位置在第 200 code point 之后仍返回并计入 `summary`）；本轮接受单用户演示规模的前导 `%` 全表扫描，不做 FTS。
+- `items[].rawText` 与 `items[].rawTextTruncated`（v1.10）：`rawText` 对应入库原文快照（`transactions.note`，后续 `PATCH /api/transactions/:id` 不更新 `note`）；响应统一先 `trim`，空串/纯空白与历史无备注归一为 `null`，非空时按 Unicode code point 截断至前 200 字符（不含省略号）；`rawTextTruncated` 基于同一个 `trim` 后文本判断是否超过 200（`rawText` 为 `null` 时固定 `false`）。**命中依据是完整 `transactions.note`，`rawText` 仅作展示前缀，首版不新增 snippet/offset。**
+- `meta.isEmpty`：按**当前筛选后的结果集**是否为空计算（随 `keyword`、`categoryId`、`from`、`to`、`direction`、`entryType` 同步收窄）；当 `entryType=all` 且仅命中中性记录时，`items` 非空、`meta.isEmpty=false`、`summary.count=0`，模块 3 应回答「有相关记录，但不计入收支」（不得报 0 元）；当 `filter.keyword !== null && meta.isEmpty === true` 时，模块 3 应回答未找到相关账单（不得回答「这个月还没有记录」）。
 - `matchedTransactionId`（v1.6 新增）：退款/还款记录（`entryType` 为 `refund`/`repayment`）匹配到的原账单 id，与 §1.4 入站回执的 `matchedTransactionId` 语义一致；派生的普通收支记录（如超额退款收入）如果已关联原单，同样返回该 id。没有关联时返回 `null`。
-- 游标分页：把 `nextCursor` 原样回传，不要自己拼 `offset`。
+- 游标分页：`cursor` 仅编码 `occurred_date|id`，不绑定筛选条件；把 `nextCursor` 原样回传，不要自己拼 `offset`。**任何筛选条件变化（含 `keyword`）必须重置游标**，翻页时每页重复全部当前筛选参数。
 
 ### 2.4 类别字典 `GET /api/categories`
 
@@ -750,7 +755,7 @@ POST /api/transactions/tx_xxx/void
 
 ## 5. 变更与沟通约定
 
-1. 本文档对应 `contract v1.x`（当前 **v1.9**），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
+1. 本文档对应 `contract v1.x`（当前 **v1.10**），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
    - v1.2：`DUPLICATE_RECORD` 严重度由 `blocking` 改为 `warning`，与 §1.4「按成功处理」一致；
    - v1.2：`FUTURE_TIME` 增加 5 分钟时钟容差，把「未来」的判定边界写死；
    - v1.2：`occurredAt` 要求真实日历日期，拒绝 `2026-02-31` 这类 V8 会静默滚动的输入；
@@ -761,6 +766,7 @@ POST /api/transactions/tx_xxx/void
    - v1.7：新增 §2.10 M1 受控上传（`POST /api/capture/uploads`）与草稿/追问补丁抽取（`POST /api/capture/extract`）；§2.6 新增 `INVALID_UPLOAD`、`INVALID_CAPTURE_INPUT`、`CAPTURE_EMPTY_RECOGNITION`、`AI_UPSTREAM_ERROR` 四个错误码（#24）。
    - v1.8：新增 §2.11 原始小票读取（`GET /api/transactions/:id/receipt`）及 §2.6 的 `RECEIPT_NOT_FOUND`（#81）。
    - v1.9：新增 §2.12 记账成长进度（`GET /api/stats/recording-progress`），返回累计记账天数、成长阶段与近七天明细（#79、#94）。
+   - v1.10：§2.3 `GET /api/transactions` 新增可选参数 `keyword`（完整 `merchant`/`note` 参数化 `LIKE`，50 code point 上限）、`filter.keyword` 与 `items[].rawText` / `items[].rawTextTruncated`（先 `trim` 后 200 code point 截断的入库快照前缀），明确 `meta.isEmpty` 按筛选集计算及任意筛选变化重置游标（#96）。
 2. 模块 2 的实现在 `backend/` 下，接口以本文档为准；代码合并后如有差异，以代码为准并同步更新本文档。
 3. 模块 1 / 3 需要新增字段或接口（比如「按商户统计」），先在群里提，确认后由模块 2 加，**不要各自约定后直接改**。
 4. 联调问题优先带三样东西：`batchId` / `recordId` / 接口返回原文，方便直接查 `intake_log`。

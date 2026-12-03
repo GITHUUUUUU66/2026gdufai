@@ -168,7 +168,8 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
               entryTypeText === 'refund' ||
               entryTypeText === 'repayment'
             ? entryTypeText
-            : invalid('entryType 必须是 all / normal / refund / repayment')
+            : invalid('entryType 必须是 all / normal / refund / repayment'),
+      keyword: firstValue(query.keyword)
     };
     if (listQuery.categoryId !== undefined && (!Number.isInteger(listQuery.categoryId) || listQuery.categoryId <= 0)) {
       invalid('categoryId 必须是正整数');

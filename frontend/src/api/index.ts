@@ -86,6 +86,10 @@ export async function listTransactions(query: TransactionQuery = {}, signal?: Ab
   if (query.from) params.set('from', query.from);
   if (query.to) params.set('to', query.to);
   if (query.entryType) params.set('entryType', query.entryType);
+  if (typeof query.keyword === 'string') {
+    const keyword = query.keyword.trim();
+    if (keyword) params.set('keyword', keyword);
+  }
   const qs = params.toString();
   return request<TransactionListResponse>(qs ? `/api/transactions?${qs}` : '/api/transactions', { signal });
 }
