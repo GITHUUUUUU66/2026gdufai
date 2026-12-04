@@ -3,22 +3,24 @@ import { nextTick } from 'vue';
 import { createMemoryHistory } from 'vue-router';
 import type { ImportBatch } from '@gduf/capture-flow';
 import { appRoutes, createAppRouter } from './src/router/index';
-import { allNodes, dispatch, findNode, mountApp, mountCaptureApp, stubCaptureFetch, visibleOpenText, visibleText } from './test-support/app-renderer';
+import { allNodes, dispatch, findNode, mountApp, mountCaptureApp, stubCaptureFetch, visibleText } from './test-support/app-renderer';
 import { setAccessToken } from './src/api/access-token';
+import { resetAuthSessionForTest } from './src/composables/useAuthSession';
 
 afterEach(() => {
+  resetAuthSessionForTest();
   setAccessToken('');
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
-it('6 条真实路由全部可解析，且全站导航仅存在唯一 aria-current="page"', async () => {
+it('5 条主路由全部可解析、/assistant 重定向回首页，且全站导航仅存在唯一 aria-current="page"', async () => {
   const router = createAppRouter(createMemoryHistory());
-  const paths = ['/', '/capture', '/transactions', '/stats', '/budget', '/assistant'];
+  const paths = ['/', '/capture', '/transactions', '/stats', '/budget'];
   for (const path of paths) {
     expect(router.resolve(path).matched.length).toBeGreaterThan(0);
   }
-  expect(appRoutes.map(r => r.path)).toEqual(paths);
+  expect(appRoutes.map(r => r.path)).toEqual([...paths, '/assistant']);
 
   const mounted = await mountApp('/');
   try {
@@ -29,13 +31,21 @@ it('6 条真实路由全部可解析，且全站导航仅存在唯一 aria-curre
       const activeLinks = allNodes(mounted.root).filter(node => node.props['aria-current'] === 'page');
       expect(activeLinks).toHaveLength(1);
       expect(activeLinks[0]!.props.href ?? activeLinks[0]!.props.to).toBe(path);
+      if (path !== '/') {
+        const sideNav = allNodes(mounted.root).find(node => node.kind === 'aside' && node.props.class?.toString().includes('side-nav-bar'));
+        expect(sideNav).toBeDefined();
+        expect(visibleText(sideNav!)).not.toContain('问问其喵');
+      }
     }
+    await mounted.router.push('/assistant');
+    await nextTick();
+    expect(mounted.router.currentRoute.value.path).toBe('/');
   } finally {
     mounted.unmount();
   }
 });
 
-it('ApiAccessPanel 在首页不挂载，其余页默认折叠且 401 时自动展开且不清空 contextProvider', async () => {
+it('DeepSeek Harness 认证层在首页默认不挂载，其余 API 页遇 401 自动唤起且不清空 contextProvider', async () => {
   vi.stubEnv('VITE_USE_MOCK', 'false');
   vi.stubGlobal('document', { activeElement: null });
   const app = await mountApp('/');
@@ -45,7 +55,8 @@ it('ApiAccessPanel 在首页不挂载，其余页默认折叠且 401 时自动�
     app.unmount();
   }
 
-  const client = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+  const client = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url).endsWith('/api/categories')) return Response.json([]);
     if (new Headers(init?.headers).get('Authorization') !== 'Bearer valid') {
       return Response.json({ error: { code: 'UNAUTHORIZED', message: '请核对令牌' } }, { status: 401 });
     }
@@ -58,9 +69,8 @@ it('ApiAccessPanel 在首页不挂载，其余页默认折叠且 401 时自动�
     expect(cap.view.value).not.toBeNull();
     const tokenInput = findNode(cap.root, 'api-access-token');
     expect(tokenInput).toBeDefined();
-    const details = allNodes(cap.root).find(node => node.kind === 'details' && allNodes(node).some(c => c.props.id === 'api-access-form'))!;
-    expect(details.props.open).toBe(false);
-    expect(visibleOpenText(details)).not.toContain('请核对访问令牌');
+    const backdrop = allNodes(cap.root).find(node => typeof node.props.class === 'string' && node.props.class.includes('harness-backdrop'))!;
+    expect(backdrop.props.hidden).toBe(true);
 
     cap.view.value!.acceptDrafts([{
       rawText: '午饭 18 元', amount: 18, merchant: null, direction: 'expense',
@@ -70,7 +80,7 @@ it('ApiAccessPanel 在首页不挂载，其余页默认折叠且 401 时自动�
     const submitBtn = allNodes(cap.root).find(node => node.kind === 'button' && visibleText(node).includes('确认并提交'))!;
     expect(submitBtn.props.disabled).toBe(false);
     await dispatch(submitBtn, 'click');
-    expect(details.props.open).toBe(true);
+    expect(backdrop.props.hidden).toBe(false);
 
     await cap.router.push('/stats');
     await cap.router.push('/capture');

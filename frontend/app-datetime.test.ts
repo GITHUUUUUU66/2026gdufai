@@ -30,7 +30,9 @@ it('手工入口与草稿卡片对非法日历给出相同错误，不把坏时�
 
 it('明确的合法时区时间可归一化，未知时间仍是 null', () => {
   expect(parseDateTime('2024-02-29T04:34:56Z')).toEqual({ value: '2024-02-29T12:34:56+08:00', error: null });
+  expect(parseDateTime('2026-12-04')).toEqual({ value: '2026-12-04T12:00:00+08:00', error: null });
   expect(parseDateTime('2026-02-31T04:34:56Z').error).toBeTruthy();
+  expect(parseDateTime('2026-02-31').error).toBeTruthy();
   expect(parseDateTime('')).toEqual({ value: null, error: null });
   expect(parseCaptureEdit('occurredAt', '2024-02-29T12:34:56')).toEqual({
     patch: { occurredAt: '2024-02-29T12:34:56+08:00' }, error: null,

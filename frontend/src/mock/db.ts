@@ -52,6 +52,7 @@ function foldAscii(value: string): string {
 }
 
 export { mockDeleteBudget, mockGetBudgets, mockPutBudget } from './budget';
+export { mockPatchTransaction, mockVoidTransaction } from './edit';
 
 /**
  * 读取当前内存账单列表供统计模块聚合使用。

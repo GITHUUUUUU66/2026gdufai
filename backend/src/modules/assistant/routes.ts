@@ -123,7 +123,11 @@ export async function registerAssistantRoutes(
     const body = request.body as { messages?: unknown; sentAt?: unknown };
     const messages = parseMessages(body.messages);
     const sentAt = parseSentAt(body.sentAt);
-    const result = await options.service.chat({ messages, sentAt });
+    const result = await options.service.chat({
+      messages,
+      sentAt,
+      userId: request.authUserId
+    });
     return reply.status(200).send(result);
   });
 }

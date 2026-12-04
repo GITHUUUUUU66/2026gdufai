@@ -103,8 +103,8 @@ watch(
 .discard-confirm { display: flex; flex-direction: column; gap: var(--space-2); }
 .confirm-check { display: flex; align-items: center; gap: var(--space-2); min-height: var(--size-touch); font-size: var(--text-sm); }
 .confirm-check input { width: 1.25rem; height: 1.25rem; flex: none; }
-.dup-dialog { width: min(92vw, 30rem); padding: var(--space-4); border-radius: var(--radius-xl); border: var(--border-width) solid var(--color-warning); background: var(--color-surface); box-shadow: var(--shadow-md); }
-.dup-dialog::backdrop { background: rgba(24, 32, 44, 0.45); }
+.dup-dialog { width: min(92vw, 30rem); padding: var(--space-4); border-radius: var(--radius-xl); border: var(--border-width) solid var(--color-warning); background: var(--color-modal-bg); backdrop-filter: blur(20px); color: var(--color-text); box-shadow: var(--shadow-md); }
+.dup-dialog::backdrop { background: var(--color-modal-backdrop); }
 .dup-msg { margin: 0 0 var(--space-3); color: var(--color-warning); font-size: var(--text-sm); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .btn { min-height: var(--size-touch); padding: var(--space-2) var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; font-size: var(--text-sm); cursor: pointer; }

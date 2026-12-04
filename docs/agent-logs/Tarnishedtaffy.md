@@ -427,3 +427,146 @@
 - **人工审核**：待审核
 - **遗留问题**：#105 长回复截断待修；`PROMPT_VERSION_ASSISTANT` 未随 prompt 更新；M2 v1.9 正式复核记录仍待补
 
+### LOG-Tarnishedtaffy-20261204-02
+
+- **时间**：2026-12-04 10:47（+08:00）
+- **工具/模型**：Antigravity / Gemini 4 Neon (XHigh)
+- **模块 / 分支 / PR**：前端 / `feat/fe-chatgpt-home-auth-bugfix` / 待建
+- **任务**：仿照 ChatGPT 重构保留 3D 星空的首页工作台、新增 DeepSeek Harness 风格登录界面，并修复 AI 对话、账单明细、消费统计、月度预算与智能记账五大模块前端问题
+- **关键提示词**：「确认这个会话的任务执行」（承接会话 `星空视觉网站重构方案确认` 的 7 阶段方案与 5 项决策：A / 是 / 1 / 是 / 是）
+- **代理做了什么**：
+  - 全局令牌与弹层：`frontend/src/styles/tokens.css` 新增 `--color-modal-bg`、`--color-modal-backdrop`、`--color-input-bg`、`--color-sidebar-bg` 及暗色 `<select>` 下拉项样式；`CaptureConfirmDialogs.vue` 与 `BudgetView.vue` 弹窗切换深空实底毛玻璃
+  - 接口与工具补齐：`contract.ts`、`api/index.ts`、`mock/edit.ts`、`mock/db.ts` 补齐 `PATCH /api/transactions/:id` 与 `POST /api/transactions/:id/void`；`mock/stats.ts` 修复 `direction='all'` 类别占比分母；新增 `utils/merchant.ts`（统一替换「未知账号」「未命名账单」并标记未填商户）与 `utils/local-capture-parser.ts`
+  - DeepSeek Harness 登录系统：新增 `useAuthSession.ts` 与 `AuthHarnessModal.vue`（支持 `/?auth=login`、Token 实时校验与免密直连、本地演示昵称登录与退出、401 自动唤起），更新 `AppNav.vue` 与 `App.vue`
+  - ChatGPT 首页与 AI 对话升级：重构 `HomeView.vue`（保留 `HomeCosmos.vue` 3D 星空背景，移除 `HomeClockNav.vue`）+ 新增 `ChatSidebar.vue`、`ChatComposer.vue`（文件上传与 24kHz WAV 语音录音）、`ChatMessageStream.vue`、`ChatInlineDraftCard.vue`、`useChatAutoScroll.ts`、`useChatSessions.ts`；升级 `useAssistantChat.ts`、`AssistantView.vue`、`AssistantFloatWindow.vue`（`:hidden` 保活与滚动位置恢复）
+  - 四大业务模块修复：`TransactionsView.vue`、`TransactionsQueryToolbar.vue`、`TransactionsTimeFilter.vue`、`TransactionEditDialog.vue`、`tx-query-helpers.ts`、`andromeda-tx-engine.ts`（编辑/作废、多选分类常驻、年月日/近7天/自定义时间筛选、四态排序、星云匀速自转）；`StatsView.vue` 与 `StatsCategoryPanel.vue`（补总收入 KPI、支出/收入分类切换、双柱趋势图）；`BudgetForm.vue`（内联 0–100 阈值输入框、非法置灰、`0` 过滤映射）；`CaptureView.vue`、`CaptureDraftCard.vue`、`CaptureAttachmentEntry.vue`、`capture-form.ts`（默认自然语言智能解析、5 字段全可编、已入库修改、退回草稿重新编辑）
+  - 测试同步与回归：更新 `app-home.test.ts`、`app-nav.test.ts`、`app-assistant-window.test.ts`、`app-budget.test.ts`、`app-stats-period.test.ts`、`app-runtime.test.ts`、`test-support/app-renderer.ts`，新增 `app-auth-harness.test.ts` 与 `app-redesign-fixes.test.ts`
+- **决策**：采用方案 A（纯前端内存会话 + 实时校验 `APP_AUTH_TOKEN`）不改后端与契约；首页完全替换为 ChatGPT 工作台并完整保留 3D 星空底层；预算内联阈值允许 `0–100` 输入并在提交时过滤 `0` 避免触发契约 422；悬浮窗用 `:hidden` 保活并记忆 `scrollTop` 兼容无 `.style` 的 `TestNode` 渲染器
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 全绿；`pnpm --filter frontend test` 30 文件 159 项全过（含 `bugtest.test.ts` 与 3 处 Canvas 白名单门禁）；`pnpm --filter @gduf/backend test` 39 文件 395 项全过；`pnpm --filter frontend build` 与 `VITE_USE_MOCK=false pnpm --filter frontend build` 均成功；浏览器 `1280×800` 与 `390×844` 全页实测 0 控制台报错、0 横向溢出，点击发送按钮与回车提交均正常出草稿并自动滚底
+- **人工审核**：待审核
+- **遗留问题**：`mobile /transactions` 在 390px 宽度下星图容器内悬浮星标长文案会在容器右边缘内裁切（无页面溢出）；未执行 `git push` 或提 PR，待确认后推送
+
+### LOG-Tarnishedtaffy-20261204-03
+
+- **时间**：2026-12-04 14:45（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：前端 / `feat/fe-chatgpt-home-auth-bugfix` / 待建（本 PR）
+- **任务**：修复账单明细分类多选后进度条比例不变与选中标签缺少高亮，并将记账发生日期默认值与桌面/移动端适配补齐
+- **关键提示词**：「账单明细的分类进度条选中后没变化」「发生日期默认使用主设备日期」「补日志后提交并推送 PR」
+- **代理做了什么**：
+  - 账单进度条：`frontend/src/components/transactions/tx-query-helpers.ts` 新增 `segmentItems` 基准集与 `scopeKey`，分类多选时按「无分类过滤」额外拉取一次基准列表，避免进度条分母随筛选变化；`TransactionsView.vue` 改以 `segmentItems` 构建分类分段，编辑/作废后调用 `fetchList(true, true)` 强制刷新基准集
+  - 分类标签高亮：`TransactionsQueryToolbar.vue` 为每个标签注入 `--seg-color`，选中态改用类别色边框、混色底色与光晕，并补过渡与 767px 以下触控尺寸
+  - 主设备日期：`frontend/src/utils/datetime.ts` 新增 `deviceDateParts`、`deviceDateKey`、`deviceDateTimeLocal`、`deviceNowIso`、`subscribeDeviceDateRefresh`；`parseDateTime` 兼容纯 `YYYY-MM-DD`（按当日 12:00:00 +08:00 处理）；`local-capture-parser.ts`、`tx-query-helpers.ts`、`useAssistantChat.ts`、`BudgetView.vue`、`StatsView.vue`、`ChatInlineDraftCard.vue`、`TransactionEditDialog.vue` 的默认与兜底时间由 UTC `nowIso` 改为主设备本地日期
+  - 记账表单：`CaptureView.vue` 发生日期默认带入主设备当前时间，新增「同步此刻」并在未手动修改时随窗口聚焦/页面可见自动刷新；`capture-form.ts` 新增 `withDefaultDeviceOccurredAt` 与 `createSampleDrafts`；`CaptureDraftCard.vue` 新增「设为此刻」
+  - 桌面/移动端适配：`tokens.css` 为 `date/month/datetime-local` 补 `color-scheme: dark`、原生图标反色及 767px 以下 16px 字号与触控高度；`CaptureView.vue`、`CaptureDraftCard.vue`、`ChatInlineDraftCard.vue`、`TransactionsTimeFilter.vue`、`TransactionEditDialog.vue` 补窄屏单列布局与输入框宽度约束
+  - 测试：`app-redesign-fixes.test.ts` 补进度条分段在分类筛选前后保持不变、标签 `is-active` 高亮、主设备日期默认值 3 组用例；`app-datetime.test.ts` 补纯日期解析与非法日期用例
+- **决策**：分类多选时进度条改用无分类过滤的基准集绘制，保证分母稳定且不改变主列表分页；默认发生时间取主设备本地日期，仅在用户未填写时兜底，不覆盖已解析或已编辑值；纯日期按当日 12:00 处理，延续「未知具体时刻不臆造时间点」的既有口径
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 通过；`pnpm -r test` 全过（frontend 30 文件 160 项、backend 39 文件 395 项）；`pnpm --filter frontend build` 成功（173 modules，`index.js` 294.54 kB / `index.css` 81.84 kB）
+- **人工审核**：待审核
+- **遗留问题**：`deviceNowIso` 将主设备本地时间直接标注为 `+08:00`，设备切到非东八区时区时需复核；`mobile /transactions` 星图悬浮星标长文案在 390px 仍会在容器右缘内裁切（无页面溢出）
+
+
+### LOG-Tarnishedtaffy-20261204-04
+
+- **时间**：2026-12-04 17:55（+08:00）
+- **工具/模型**：Antigravity / Gemini 4 Neon (XHigh)
+- **模块 / 分支 / PR**：前端 / `feat/fe-chatgpt-home-auth-bugfix` / 待建
+- **任务**：针对登录弹窗排版拥挤问题先产出 5 套候选 UI 样板对照，经确认后按「方案 A · 双栏星图」重构 `AuthHarnessModal.vue`
+- **关键提示词**：「登录界面太丑排版不美观，先找几个样例模板给我看」「参考方案 A 先跑一版看看效果」「先放到本地仓库里面」
+- **代理做了什么**：
+  - `frontend/src/components/AuthHarnessModal.vue`：重构为桌面端 5:7 双栏星图布局（左栏深空星云渐变 + 旋转星轨 SVG + 品牌与内存安全说明，右栏精简顶栏、圆形关闭按钮、分段切换、内嵌显隐眼图标输入框及「主按钮 / 分割线 / 免密直连」分层操作区），移动端 `<= 767px` 自动切换紧凑单栏并保留 16px 防缩放字号与底部提示；全文件控制在 200 行以内并完整保留 `#api-access-form`、`#api-access-token`、`#harness-demo-nick`、`清除令牌` 等单测契约
+  - `docs/agent-logs/Tarnishedtaffy.md`：追加本条会话日志
+- **决策**：先提供 5 套交互式样板对照并经用户选定「方案 A · 双栏星图」再落地代码；为避免切换「服务令牌 / 本地演示」标签时弹窗高度跳动，桌面端固定 `min-height: 28.5rem`；纯前端视觉与布局改造，不修改后端、契约或鉴权逻辑；按 `bugtest.test.ts` 静态门禁将单文件行数控制在 200 行内
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 通过；`pnpm -r test` 全过（backend 39 文件 395 项、frontend 30 文件 160 项，含 `bugtest.test.ts` 单文件 ≤ 200 行门禁）；`pnpm --filter frontend build` 成功（173 modules，`index.js` 297.14 kB / `index.css` 86.64 kB）；本地 Vite 无头 Edge 桌面端（`1280×800`）与移动端（`390×844`，`scrollWidth === innerWidth === 390`）实机截图自检通过
+- **人工审核**：待审核（已按要求先提交至本地仓库，未推送远端）
+- **遗留问题**：尚未执行 `git push` 或发起 PR，待后续确认推送时机
+
+### LOG-Tarnishedtaffy-20261204-05
+
+- **时间**：2026-12-04 18:35（+08:00）
+- **工具/模型**：Antigravity / Gemini 4 Neon (High)
+- **模块 / 分支 / PR**：前端 + 后端（`app.ts` / `config/` / `db/` / `modules/auth/` / `ledger/` / `budget/` / `assistant/`）+ 契约（reviewer 代行确认） / `feat/fe-chatgpt-home-auth-bugfix` / 待建
+- **任务**：承接登录界面视觉改造，将站内登录与鉴权逻辑改造为 DSH 登录插件风格（方案 A）的多用户账号密码 + SQLite `auth_sessions` `HttpOnly` Cookie 会话 + 全站强门禁，同时向后兼容 `APP_AUTH_TOKEN` Bearer 鉴权
+- **关键提示词**：「继续这个会话的任务 把登录部分的鉴权逻辑改为dsh登录插件的鉴权逻辑 先分析实现方式 有问题直接提出来」「A」+ 选定「多用户注册与数据隔离 / SQLite `auth_sessions` 会话表 / 全站强门禁 + 兼容 Bearer」
+- **代理做了什么**：
+  - 数据库与共享错误码：新增 `backend/src/db/migrations/004_multi_user_auth.sql`（`auth_accounts` 与 `auth_sessions` 表及索引，保留 `users` 原列）；`backend/src/shared/errors.ts` 与 `frontend/src/types/contract.ts` 只增不删地新增 `INVALID_AUTH_INPUT`、`AUTH_USERNAME_TAKEN`、`AUTH_RATE_LIMITED`、`AUTH_REGISTRATION_DISABLED`、`AUTH_SESSION_NOT_FOUND`、`FORBIDDEN`；同步 `db.test.ts` 与 `migration-loan-interest.test.ts`
+  - 后端认证模块：更新 `backend/src/config/index.ts`（`AUTH_REQUIRED`、`AUTH_ALLOW_REGISTER`、`AUTH_SESSION_TTL_SEC`、`AUTH_COOKIE_SECURE`、`AUTH_ADMIN_*`）；新建 `backend/src/modules/auth/{crypto,rate-limit,repository,service,routes,index}.ts`（Node 原生 `scrypt` + `timingSafeEqual` 加盐哈希、256-bit 随机令牌 + SHA-256 落库、`HttpOnly; SameSite=Lax` Cookie、IP+账号双维滑窗限流、`/api/auth/{status,register,login,logout,sessions}` 与单设备/批量踢出）；`server.ts` 接入 `seedAdminAccount`
+  - 全站鉴权与多用户数据隔离：`backend/src/app.ts` 改造 `onRequest` 统一校验 Cookie 与兼容 Bearer（放行非 `/api/` 与未命中 `/api/` 真实路由的请求以保留 404，并为 Cookie 写请求校验同源 `Origin` 防 CSRF）；`ledger/routes.ts`、`ledger/categories.ts`、`budget/routes.ts`、`assistant/{types,service,routes}.ts` 全部切换至 `request.authUserId`（Cookie 会话下的 `idempotencyKey` 按 `${userId}::${key}` 隔离）；`frontend/vite.config.ts` 代理开启 `xfwd: true`
+  - 前端门禁与双栏星图组件拆分：更新 `frontend/src/api/request.ts`（`credentials: 'same-origin'`）、新建 `frontend/src/api/auth.ts`；重构 `useAuthSession.ts`（≤ 200 行）；保留方案 A 双栏星图并拆分 `AuthHarnessModal.vue` 与 `frontend/src/components/auth/{AuthAccountForm,AuthSessionsPanel,AuthLegacyForm}.vue`（全文件 ≤ 200 行且保留既有 `#api-access-form`/`#api-access-token` 单测契约）；改造 `App.vue` 实现未登录全站星空强门禁（仅渲染 `HomeCosmos` 与门禁弹窗）及 `currentUserId` 切号重挂载；更新 `ChatInlineDraftCard.vue`
+  - 测试与文档：新增 `backend/test/m2/auth-multi-user.test.ts`（4 组端到端隔离/限流/持久会话/踢出/CSRF/Bearer 用例）与 `frontend/app-auth-harness.test.ts` 全站门禁闭环用例；同步 `.env.example`、`README.md` 与 `docs/contracts/module2-interface-v1.md`（v1.12 §0.1、§2.6、§2.14）
+- **决策**：零新增第三方 npm 依赖，密码哈希与会话令牌全部使用 Node 22 原生 `node:crypto`；将 `auth_accounts` 拆表而非改造 `users` 原有字段，确保已有测试与单用户契约完全向后兼容；在 `app.ts` `onRequest` 中校验 `routeUrl.startsWith('/api/')` 避免 `@fastify/static` 通配路由 `/*` 导致 `/api/ci-not-found` 返回 401；以 `request.authMethod === 'cookie'` 为入站 `idempotencyKey` 注入用户前缀，隔离多用户幂等键同时不改变既有单用户库表断言
+- **验证**：`pnpm -r typecheck`（`capture-flow` / `backend` / `frontend`）通过；`pnpm -r lint` 通过；`pnpm --filter @gduf/backend test` 40 文件 399 项全过；`pnpm --filter frontend test` 30 文件 161 项全过（含 `bugtest.test.ts` ≤ 200 行门禁与 `app-home.test.ts` Canvas 白名单门禁）；`pnpm --filter frontend build` 与 `VITE_USE_MOCK=false pnpm --filter frontend build` 均成功（181 modules）；无头 Edge 实机在桌面 `1280×800` 与移动 `390×844` 下实测全站门禁拦截、注册解锁、`HttpOnly` Cookie 刷新保持、设备会话展示与退出重锁全流程通过，零控制台报错、零横向溢出
+- **人工审核**：待审核（本地工作区未提交/未推送，跨模块修改了 `backend/src/app.ts`、`config/`、`db/`、`ledger/`、`budget/`、`assistant/` 与 `docs/contracts/module2-interface-v1.md`，PR 时需单列说明）
+- **遗留问题**：尚未执行 `git commit` / `git push` 或发起 PR，待确认后提交；退出登录后的提示复用 `.alert-err` 红色警示样式，若希望改为中性提示可在后续微调
+
+### LOG-Tarnishedtaffy-20261204-06
+
+- **时间**：2026-12-04 18:46（+08:00）
+- **工具/模型**：Antigravity / Gemini 4 Neon (High)
+- **模块 / 分支 / PR**：前端 / `feat/fe-chatgpt-home-auth-bugfix` / 待建
+- **任务**：为登录/注册卡片左栏补入动态星空 SVG 图案，并将注册密码要求改为输入命中项实时绿色高亮、全部满足时在密码行尾部显示绿色对勾
+- **关键提示词**：「左边图像可以加一点星空动态图案 然后密码要求变成如果输入包含要求元素 对应元素就会绿色高亮 如果全部元素满足就在密码行后面显示对勾」
+- **代理做了什么**：
+  - `frontend/src/components/auth/AuthStarShowcase.vue`：新建纯 SVG + CSS 动效的左侧星空展示栏（14 颗交错闪烁星点、星座连线与脉动节点、3 道斜向流星动画、双层反向旋转星轨环及 `prefers-reduced-motion` 适配，零 `<canvas>`）
+  - `frontend/src/components/AuthHarnessModal.vue`：接入 `<AuthStarShowcase />` 替换静态左栏，保持单文件 ≤ 200 行
+  - `frontend/src/components/auth/AuthAccountForm.vue`：注册模式下增加 4 项实时密码规则胶囊（`至少 8 位`、`包含字母`、`包含数字`、`不含空格`），命中项实时 `.is-met` 绿色高亮，全部满足时在密码输入行尾部显示绿色对勾徽标 `#auth-password-ok` 并附绿光边框
+  - `frontend/app-auth-harness.test.ts`：补充部分满足（3/4 绿亮、无尾部对勾）与全部满足（4/4 绿亮且显示 `#auth-password-ok`）断言
+- **决策**：使用纯 SVG + CSS `@keyframes` 绘制左栏动态星空，避免触发 `app-home.test.ts` 的 3 处 `<canvas>` 白名单门禁；密码强化规则仅在注册时校验，登录态保持兼容既有密码
+- **验证**：`pnpm --filter frontend typecheck` 通过；`pnpm --filter frontend test` 30 文件 161 项全绿（含 `bugtest.test.ts` ≤ 200 行门禁与 Canvas 白名单门禁）；`VITE_USE_MOCK=false pnpm --filter frontend build` 构建成功（185 modules）；实时预览服务 `http://127.0.0.1:3099/` 无头 Edge 实机截图（部分满足 & 全部满足）验证通过，零控制台报错、零横向溢出
+- **人工审核**：待审核
+- **遗留问题**：尚未执行 `git commit` / `git push` 或发起 PR；本地隔离预览守护进程运行在 `127.0.0.1:3099` 待确认关闭时机
+
+### LOG-Tarnishedtaffy-20261204-07
+
+- **时间**：2026-12-04 20:14（+08:00）
+- **工具/模型**：Antigravity / Gemini 4 Neon (XHigh)
+- **模块 / 分支 / PR**：前端 / `feat/fe-chatgpt-home-auth-bugfix` / 待建
+- **任务**：按确认方案落地前端与 AI 对话 7 项缺陷修复（内联草稿防重入库、3D 星图悬停防闪烁、交互页左侧栏、对话自动滚底、下线「问问其喵」独立页并保留右下角「问问 AI」、两条完整可入库示例、设备时间同步与跨时区统一）并完成实机测试演示
+- **关键提示词**：「继续这个会话的任务 任务结束后我要看到前端的演示结果 出结果前要你测试」「回答问题1 右下角问问ai要保留 其他照办 2a旧时间 确认执行」
+- **代理做了什么**：
+  - 问题 1（内联草稿防重入库）：新建 `frontend/src/components/chat/inline-draft-state.ts`，改造 `AssistantCard.vue`、`useAssistantChat.ts`、`ChatInlineDraftCard.vue`、`HomeView.vue`、`AssistantFloatWindow.vue`，将编辑态与入库回执持久化进 `AssistantMessage.inlineDrafts` 并固定稳定 `recordId` / `idempotencyKey`，同步反馈码可读中文提示，移除发送消息时自动提前灌入 `/capture` 的副作用
+  - 问题 2（3D 星图悬停防闪烁）：更新 `andromeda-tx-render.ts`（固定居中与缩放）、`TransactionsGalaxyStage.vue`（`.hud-star-pill.is-focus` 设 `pointer-events: none` 并移至恒星上方）、`andromeda-tx-engine.ts`（悬停暂停自转、22px/28px 命中滞回、`relatedTarget` 保护与 HUD 签名去重）
+  - 问题 3 & 5（左侧导航与保留右下角问问 AI）：重构 `AppNav.vue` 为桌面端左侧固定侧边栏 + 移动端底部 5 键导航；更新 `App.vue` 左侧栏容器布局与切号清理 `sharedFlow`；删除 `AssistantView.vue` 并使 `/assistant` 重定向 `/`；移除 `ChatSidebar.vue`「独立对话窗口 ↗」；将 `StatsView.vue` 链接改指 `/`；保留 `AssistantFloatWindow.vue` 并更名为「问问 AI」（精简 compact 输入框占位文案）
+  - 问题 4（AI 对话自动滚底）：`App.vue` 首页非门禁分支与 `HomeView.vue` 锁定 `height: 100dvh; overflow: hidden;`；`ChatMessageStream.vue` 补全挂载/切换/追加/`busy` 监听并去除平滑滚动竞态；`useChatAutoScroll.ts` 补帧对齐异步草稿高度
+  - 问题 6 & 7（完整示例与设备时间）：改造 `datetime.ts`（`deviceDateParts`/`deviceNowIso` 改按真实时间戳换算东八区、`subscribeDeviceDateRefresh` 增加 30 秒刷新）；`capture-form.ts` 两条虚构示例 5 字段全满且取当前合法设备时间；`CaptureView.vue` 与 `CaptureDraftCard.vue` 同步 `@input` + `@change`，提交前自动同步未手动改动的设备时间
+  - 测试与演示：同步更新 `app-nav.test.ts`、`app-assistant.test.ts`、`app-assistant-window.test.ts`、`app-redesign-fixes.test.ts`，新增 `frontend/app-bugfix-regression.test.ts`；本地启动 `http://127.0.0.1:5178/` 并以无头 Edge CDP 完成 4 组 E2E 断言及 8 张桌面/移动实机截图自检
+- **决策**：严格不触碰登录/鉴权模块、后端文件与 `127.0.0.1:3099` 预览服务；保留右下角「问问 AI」悬浮窗的同时下线「问问其喵」命名与独立页（`/assistant` 重定向 `/` 兼顾后端 smoke）；所有修改文件均控制在 `<= 185` / `<= 200` 行及 Canvas 3 处白名单静态门禁内
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 通过；`pnpm -r test` 全绿（backend 40 文件 399 项、frontend 31 文件 165 项，含 `bugtest.test.ts` 与 `app-home.test.ts` 门禁）；`pnpm --filter frontend build`（Mock）与 `VITE_USE_MOCK=false pnpm --filter frontend build`（Real，183 modules）均成功；无头 Edge 实机在 `1280×800` 与 `390×844` 下验证全部 7 项修复及零控制台报错、零页面异常、零横向溢出
+- **人工审核**：待审核
+- **遗留问题**：工作区含另一会话的登录改造，按约定暂未执行 `git commit` / `git push`；本地前端演示服务运行在 `http://127.0.0.1:5178/` 供验收，确认后可随时停止
+
+### LOG-Tarnishedtaffy-20261204-08
+
+- **时间**：2026-12-04 20:29（+08:00）
+- **工具/模型**：Antigravity / Gemini 4 Neon (XHigh)
+- **模块 / 分支 / PR**：前端文档 / `feat/fe-chatgpt-home-auth-bugfix` / 待建
+- **任务**：在仓库 `docs/FRONTEND_GUIDE.md` 整理当前前端成品的技术实现与功能说明，并完成前后端一体化实机展示准备
+- **关键提示词**：「结合登录的部分给我展示一个成品」「可以把这个前端的技术实现和功能介绍也放在qimiao文件夹里 然后把地址和目标仓库给我 我直接把回答对话发给其他agent帮我提交pr」
+- **代理做了什么**：
+  - `docs/FRONTEND_GUIDE.md`：新增前端技术实现与功能说明文档，覆盖技术栈、5+1 路由表、星空登录门禁与多设备会话、首页 AI 工作台与内联草稿幂等持久化、左侧固定侧边栏与右下角「问问 AI」悬浮窗、智能记账核对台、账单一览与 3D 星图交互、消费统计与自然语言查账、月度预算、金额/时间口径、静态门禁与本地开发/构建命令
+  - `docs/agent-logs/Tarnishedtaffy.md`：追加本条日志
+- **决策**：文档内全部路径、接口与脚本均对照仓库现行文件与 `GLOSSARY.md` 核对；仅新增文档与日志，未改动业务代码、未执行 `git commit` / `git push`
+- **验证**：核对 `docs/FRONTEND_GUIDE.md` 所列组件/脚本路径与仓库实际文件一致；前后端一体化演示服务运行在 `http://127.0.0.1:3088/` 并经无头 Edge 全链路测试通过（`FULL_PRODUCT_E2E_PASSED`）
+- **人工审核**：待审核
+- **遗留问题**：待由 PR 代理统一自检后提交并推送至 `Tarnishedtaffy/2026gdufai`
+
+### LOG-Tarnishedtaffy-20261204-09
+
+- **时间**：2026-12-04 22:04（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：模块 2 鉴权契约与迁移 / `feat/fe-chatgpt-home-auth-bugfix` / #107
+- **任务**：按 ONFAIL 对 ca9fc67 的 CHANGES_REQUESTED，处理 P1 契约补全与 P2 口径/代码修正后重新请求重审
+- **关键提示词**：「若 review 要求修改：按意见补代码、跑全量、push、重新请求重审」
+- **代理做了什么**：
+  - `docs/contracts/module2-interface-v1.md`：版本与 §5 改为「v1.12 草案，随 #107 补记，待 #110 确认后冻结」；§2.14 按 §2.13 详细度补齐 status/register/login/logout/sessions/revoke-others 的请求响应示例、Cookie 属性、环境变量默认值、限流口径、401/403 语义、账号密码规则与 v1.12 幂等键升级口径
+  - `backend/src/db/migrations/004_multi_user_auth.sql`：新增旧幂等键回填（transactions 与可关联的 intake_log 统一为 `${userId}::` 前缀，使用 `UPDATE OR IGNORE`）
+  - `backend/src/modules/auth/service.ts` 与 `frontend/src/components/auth/AuthAccountForm.vue`：前后端统一密码规则为 8–128 位、含字母和数字、不含空白字符
+  - `backend/test/m2/auth-multi-user.test.ts`：新增弱密码/空白字符 422 断言与迁移 004 回填测试；`README.md`：明确 docker compose 演示容器的注册默认值例外
+- **决策**：接受 ONFAIL P2 的「契约写明前提」路径，scrypt 同步计算与进程内限流保留现状并写入单实例低并发前提；不新增迁移文件，回填并入本次新增的 004，避免与 #109 的 005 编号冲突
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 通过；`pnpm -r test` 全绿（backend 40 文件 403 项、frontend 31 文件 169 项）；`VITE_USE_MOCK=false pnpm --filter frontend build` 成功（183 modules）
+- **人工审核**：待审核
+- **遗留问题**：待 push 后在 #107 回复 ONFAIL 请求按新 head 重审；#110 契约冻结与 #109 rebase 待后续
+
+
+
+

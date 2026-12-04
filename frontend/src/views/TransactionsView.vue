@@ -1,60 +1,71 @@
 <script setup lang="ts">
-
 import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { routerKey } from 'vue-router';
 import { getAccessToken } from '../api/access-token';
 import { fmtDateTime } from '../utils/datetime';
+import { formatMerchantDisplay } from '../utils/merchant';
 import AmountText from '../components/AmountText.vue';
 import EmptyState from '../components/EmptyState.vue';
 import LoadingSkeleton from '../components/LoadingSkeleton.vue';
 import TransactionReceipt from '../components/TransactionReceipt.vue';
-
+import TransactionEditDialog from '../components/transactions/TransactionEditDialog.vue';
 import TransactionsGalaxyStage from '../components/transactions/TransactionsGalaxyStage.vue';
 import TransactionsQueryToolbar, { type QuickScope } from '../components/transactions/TransactionsQueryToolbar.vue';
 import type { TransactionItem } from '../types/contract';
 import {
-  buildCategorySegments, ENTRY_LABELS, filterAndSortTransactions,
-  isSlashFocusEvent, scrollTxCard, SOURCE_LABELS, stepTxId, useTransactionsList,
+  buildCategorySegments, ENTRY_LABELS, filterAndSortTransactions, isSlashFocusEvent,
+  nextSortMode, scrollTxCard, SOURCE_LABELS, stepTxId, useTransactionsList, type SortMode, type TimeFilterState,
 } from '../components/transactions/tx-query-helpers';
 
 const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
 const router = inject(routerKey, null);
 const searchQuery = ref('');
 const quickScope = ref<QuickScope>('all');
-const sortMode = ref<'time' | 'amount'>('time');
+const sortMode = ref<SortMode>('time_desc');
 const focusedId = ref<string | null>(null);
 const hoveredId = ref<string | null>(null);
 const galaxyPaused = ref(false);
+const editingTx = ref<TransactionItem | null>(null);
 const toolbarRef = ref<{ focusInput: () => void } | null>(null);
 const openReceipts = reactive(new Set<string>());
 
 const {
-  categories, loadCategories, selectedCategoryId, selectedEntryType,
-  filterOpen, filterSummary, items, hasMore, loading, error, fetchList,
+  categories, loadCategories, selectedCategoryIds, selectedEntryType, timeFilter,
+  filterOpen, filterSummary, items, segmentItems, hasMore, loading, error, fetchList,
 } = useTransactionsList(openAccessPanel, () => { focusedId.value = null; hoveredId.value = null; openReceipts.clear(); });
 
-const visibleItems = computed(() => filterAndSortTransactions(items.value, searchQuery.value, quickScope.value, sortMode.value));
-const matchedIds = computed(() => (searchQuery.value.trim() || quickScope.value !== 'all') ? visibleItems.value.map(t => t.id) : null);
-const categorySegments = computed(() => buildCategorySegments(items.value));
+const selectCatModel = computed({
+  get: () => (selectedCategoryIds.value.length === 1 ? selectedCategoryIds.value[0]! : null),
+  set: (val: number | null) => { selectedCategoryIds.value = val === null ? [] : [val]; },
+});
+const visibleItems = computed(() => filterAndSortTransactions(items.value, searchQuery.value, quickScope.value, sortMode.value, selectedCategoryIds.value));
+const matchedIds = computed(() => (searchQuery.value.trim() || quickScope.value !== 'all' || selectedCategoryIds.value.length > 0) ? visibleItems.value.map(t => t.id) : null);
+const categorySegments = computed(() => buildCategorySegments(categories.value, segmentItems.value));
 
 const inspectTxRow = (id: string | null) => { focusedId.value = id; scrollTxCard(id); };
 const stepActive = (delta: -1 | 1) => { focusedId.value = stepTxId(visibleItems.value, focusedId.value, delta); };
 const confirmActiveRow = () => { const target = focusedId.value ?? visibleItems.value[0]?.id ?? null; if (target) inspectTxRow(target); };
 const onRowToggle = (tx: TransactionItem, ev: Event) => {
   const isOpen = Boolean((ev.target as { open?: boolean } | null)?.open);
-  if (isOpen) {
-    focusedId.value = tx.id;
-    if (tx.sourceModality === 'image') openReceipts.add(tx.id);
-  } else {
-    if (focusedId.value === tx.id) focusedId.value = null;
-    openReceipts.delete(tx.id);
-  }
+  if (isOpen) { focusedId.value = tx.id; if (tx.sourceModality === 'image') openReceipts.add(tx.id); }
+  else { if (focusedId.value === tx.id) focusedId.value = null; openReceipts.delete(tx.id); }
 };
-const pickCategory = (id: number | null) => { selectedCategoryId.value = id; void fetchList(true); };
+function toggleCategory(id: number): void {
+  const idx = selectedCategoryIds.value.indexOf(id);
+  const prevLen = selectedCategoryIds.value.length;
+  selectedCategoryIds.value = idx >= 0 ? selectedCategoryIds.value.filter(c => c !== id) : [...selectedCategoryIds.value, id];
+  if (prevLen <= 1 || selectedCategoryIds.value.length <= 1) void fetchList(true);
+}
+function clearCategories(): void {
+  if (selectedCategoryIds.value.length === 0) return;
+  const needFetch = selectedCategoryIds.value.length === 1;
+  selectedCategoryIds.value = [];
+  if (needFetch) void fetchList(true);
+}
+function updateTimeFilter(next: TimeFilterState): void { timeFilter.value = next; void fetchList(true); }
 const onKeySlash = (e: KeyboardEvent) => { if (isSlashFocusEvent(e)) { e.preventDefault(); toolbarRef.value?.focusInput(); } };
 
 watch(getAccessToken, () => { void loadCategories(); void fetchList(true); });
-
 onMounted(() => {
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') galaxyPaused.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('keydown', onKeySlash);
@@ -81,7 +92,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined' && typeof window.remov
       </label>
       <label class="field">
         <span>按类别筛选</span>
-        <select id="tx-cat-select" v-model="selectedCategoryId" @change="fetchList(true)">
+        <select id="tx-cat-select" v-model="selectCatModel" @change="fetchList(true)">
           <option :value="null">全部类别</option>
           <option v-for="cat in categories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
         </select>
@@ -92,22 +103,21 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined' && typeof window.remov
     <div v-else-if="error && items.length === 0" class="alert-error" role="alert">
       <span>{{ error }}</span><button type="button" class="btn" @click="fetchList(true)">重试</button>
     </div>
-
-    <EmptyState v-else-if="items.length === 0" title="暂无账单明细" hint="前往智能记账录入第一笔收支吧">
+    <EmptyState v-else-if="items.length === 0 && selectedCategoryIds.length === 0 && timeFilter.mode === 'all'" title="暂无账单明细" hint="前往智能记账录入第一笔收支吧">
       <template #action><a href="/capture" class="btn-primary" @click.prevent="router?.push('/capture')">去智能记账</a></template>
     </EmptyState>
     <div v-else class="workspace">
       <div class="list-pane">
         <TransactionsQueryToolbar
           ref="toolbarRef" :query="searchQuery" :quick-scope="quickScope" :sort-mode="sortMode"
-          :total-count="items.length" :matched-count="visibleItems.length" :segments="categorySegments" :active-cat-id="selectedCategoryId"
-          @update:query="searchQuery = $event" @update:quick-scope="quickScope = $event"
-          @toggle-sort="sortMode = sortMode === 'time' ? 'amount' : 'time'" @pick-category="pickCategory"
+          :total-count="items.length" :matched-count="visibleItems.length" :segments="categorySegments" :selected-cat-ids="selectedCategoryIds" :time-filter="timeFilter"
+          @update:query="searchQuery = $event" @update:quick-scope="quickScope = $event" @update:time-filter="updateTimeFilter"
+          @toggle-sort="sortMode = nextSortMode(sortMode)" @toggle-category="toggleCategory" @clear-categories="clearCategories"
           @step="stepActive" @confirm-active="confirmActiveRow"
         />
         <div v-if="visibleItems.length === 0" class="empty-search">
           <span>当前检索条件下没有匹配账单。</span>
-          <button type="button" class="btn" @click="searchQuery = ''; quickScope = 'all'">清空检索</button>
+          <button type="button" class="btn" @click="searchQuery = ''; quickScope = 'all'; clearCategories()">清空检索</button>
         </div>
         <div v-else class="list">
           <details v-for="tx in visibleItems" :key="tx.id" :data-tx-id="tx.id" :open="focusedId === tx.id ? true : undefined"
@@ -117,9 +127,15 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined' && typeof window.remov
               <span class="tx-main">
                 <span class="cat-pill" :style="{ '--cat-color': tx.category?.color ?? 'var(--color-cat-fallback)' }">{{ tx.category?.name ?? '未分类' }}</span>
                 <span v-if="tx.entryType && tx.entryType !== 'normal'" class="neutral-badge">不计收支{{ tx.settledAt ? ' · 已结清' : '' }}</span>
-                <strong>{{ tx.merchant ?? '—' }}</strong>
+                <strong>{{ formatMerchantDisplay(tx).label }}</strong>
+                <span v-if="formatMerchantDisplay(tx).isDefaulted" class="defaulted-tag">未填商户</span>
               </span>
-              <span class="tx-meta"><span class="time">{{ tx.occurredDate }}</span><AmountText :cents="tx.amountCents" :direction="tx.direction" /><span class="chevron" aria-hidden="true"></span></span>
+              <span class="tx-meta">
+                <span class="time">{{ tx.occurredDate }}</span>
+                <AmountText :cents="tx.amountCents" :direction="tx.direction" />
+                <button type="button" class="edit-mini" :disabled="(tx.entryType ?? 'normal') !== 'normal'" :title="(tx.entryType ?? 'normal') !== 'normal' ? '中性记录不可直接编辑' : '编辑账单'" @click.stop.prevent="editingTx = tx">编辑</button>
+                <span class="chevron" aria-hidden="true"></span>
+              </span>
             </summary>
             <dl class="tx-details">
               <div><dt>账单类型</dt><dd>{{ ENTRY_LABELS[tx.entryType ?? 'normal'] }}</dd></div>
@@ -140,6 +156,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined' && typeof window.remov
           @select="inspectTxRow" @hover="hoveredId = $event" @toggle-pause="galaxyPaused = !galaxyPaused" @inspect-list="inspectTxRow" />
       </div>
     </div>
+    <TransactionEditDialog :open="editingTx !== null" :transaction="editingTx" :categories="categories" @close="editingTx = null" @saved="fetchList(true, true)" @voided="fetchList(true, true)" />
   </section>
 </template>
 
@@ -151,7 +168,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined' && typeof window.remov
 .filter { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--space-3); padding: var(--space-3); background: var(--cosmos-glass-fill); border: var(--border-width) solid var(--cosmos-glass-edge-spec); border-radius: var(--radius-md); backdrop-filter: blur(var(--cosmos-glass-blur)); }
 .filter[hidden] { display: none; }
 .field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--cosmos-slate); }
-.field select { min-height: var(--size-touch); min-width: 0; padding: var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); font-family: inherit; font-size: var(--text-base); background: var(--cosmos-deep); color: var(--cosmos-lunar); }
+.field select { min-height: var(--size-touch); min-width: 0; padding: var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); font-family: inherit; font-size: var(--text-base); background: var(--color-input-bg); color: var(--cosmos-lunar); }
 .count-status, .time, .tx-details dt { margin: 0; font-size: var(--text-xs); color: var(--color-text-muted); }
 .workspace { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 .galaxy-pane { position: sticky; top: var(--space-4); min-width: 0; }
@@ -163,6 +180,9 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined' && typeof window.remov
 .tx-main, .tx-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .tx-meta { margin-left: auto; }
 .tx-main strong, .tx-details dd { overflow-wrap: anywhere; }
+.defaulted-tag { padding: 1px 6px; border-radius: var(--radius-pill); border: var(--border-width) dashed var(--color-border); font-size: 11px; color: var(--color-text-muted); }
+.edit-mini { min-height: 28px; padding: 2px 8px; border-radius: var(--radius-pill); border: var(--border-width) solid rgba(165, 180, 252, 0.35); background: rgba(165, 180, 252, 0.14); color: var(--cosmos-lunar); font: inherit; font-size: 11px; cursor: pointer; }
+.edit-mini:disabled { opacity: 0.4; cursor: not-allowed; }
 .chevron { border: solid currentColor; border-width: 0 1px 1px 0; width: 0.5em; height: 0.5em; transform: rotate(45deg); transition: transform var(--motion-fast) ease; }
 .tx-card[open] .chevron { transform: rotate(225deg); }
 .tx-details { margin: 0; padding: var(--space-3); border-top: var(--border-width) solid var(--color-border); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--space-3); }

@@ -17,6 +17,8 @@ services:
       DEMO_USER_ID: ${DEMO_USER_ID:-u_001}
       DATABASE_PATH: /app/data/app.db
       UPLOAD_DIR: /app/uploads
+      # 演示容器首次启动默认开放注册；正式部署请显式设为 false 并预置管理员。
+      AUTH_ALLOW_REGISTER: ${AUTH_ALLOW_REGISTER:-true}
     volumes:
       - app-data:/app/data
       - app-uploads:/app/uploads

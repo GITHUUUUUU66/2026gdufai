@@ -43,20 +43,35 @@ it.each(['success', 'error'] as const)('切换周期后，忽略旧请求的 %s 
   }
 });
 
-it('统计页请求类别拆分并显示每个时段的类别金额和占比', async () => {
-  const sample = mockGetStats({ dimension: 'recent7' });
-  const category = { categoryId: 1, name: '测试餐饮', kind: 'expense' as const, color: '#F97316', custom: false, totalCents: 3600, count: 1, ratio: 0.75 };
+it('统计页请求含收支全维度与类别拆分，展示总收入及支出/收入分类切换', async () => {
+  const sample = mockGetStats({ dimension: 'recent7', direction: 'all' });
+  const expCat = { categoryId: 1, name: '测试餐饮', kind: 'expense' as const, color: '#F97316', custom: false, totalCents: 3600, count: 1, ratio: 0.75 };
+  const incCat = { categoryId: 9, name: '测试工资', kind: 'income' as const, color: '#22C55E', custom: false, totalCents: 150000, count: 1, ratio: 1 };
   const last = sample.buckets.at(-1)!;
-  const detailed = { ...sample, meta: { ...sample.meta, isEmpty: false }, buckets: [...sample.buckets.slice(0, -1), { ...last, expenseCents: 4800, categories: [category] }] };
+  const detailed = {
+    ...sample,
+    summary: { ...sample.summary, incomeCents: 150000 },
+    meta: { ...sample.meta, isEmpty: false },
+    buckets: [...sample.buckets.slice(0, -1), { ...last, expenseCents: 4800, incomeCents: 150000, categories: [expCat, incCat] }],
+  };
   vi.mocked(getStats).mockResolvedValue(detailed);
   const mounted = mountUi(StatsView, {});
   try {
     await new Promise(resolve => setTimeout(resolve, 0));
-    expect(getStats).toHaveBeenCalledWith({ dimension: 'recent7', direction: 'expense', breakdownBy: 'category' });
-    expect(visibleText(mounted.root)).toContain('分类支出');
-    expect(visibleText(mounted.root)).toContain('测试餐饮');
-    expect(visibleText(mounted.root)).toContain('36.00');
-    expect(visibleText(mounted.root)).toContain('75%');
+    await nextTick();
+    expect(getStats).toHaveBeenCalledWith({ dimension: 'recent7', direction: 'all', breakdownBy: 'category' });
+    const text = visibleText(mounted.root);
+    expect(text).toContain('总收入');
+    expect(text).toContain('1500.00');
+    expect(text).toContain('分类支出');
+    expect(text).toContain('测试餐饮');
+    expect(text).toContain('36.00');
+    expect(text).toContain('75%');
+
+    const incRadio = allNodes(mounted.root).find(node => node.kind === 'input' && node.props.name === 'stats-cat-kind' && node.props.value === 'income')!;
+    await dispatch(incRadio, 'change');
+    expect(visibleText(mounted.root)).toContain('分类收入');
+    expect(visibleText(mounted.root)).toContain('测试工资');
   } finally {
     mounted.unmount();
   }

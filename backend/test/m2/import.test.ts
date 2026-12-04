@@ -281,7 +281,7 @@ describe('POST /api/transactions/import', () => {
 
     const excessRow = db
       .prepare('SELECT amount_cents, direction, entry_type FROM transactions WHERE idempotency_key = ?')
-      .get('k-exceed-refund#excess') as {
+      .get('u_001::k-exceed-refund#excess') as {
       amount_cents: number;
       direction: string;
       entry_type: string;
@@ -334,7 +334,7 @@ describe('POST /api/transactions/import', () => {
       .prepare(
         'SELECT entry_type, amount_cents, principal_cents FROM transactions WHERE idempotency_key = ?'
       )
-      .get('k-repayment-matched') as {
+      .get('u_001::k-repayment-matched') as {
       entry_type: string;
       amount_cents: number;
       principal_cents: number;
@@ -467,7 +467,7 @@ describe('POST /api/transactions/import', () => {
 
     const repaymentRow = db
       .prepare('SELECT principal_cents FROM transactions WHERE idempotency_key = ?')
-      .get('k-repayment-partial') as { principal_cents: number };
+      .get('u_001::k-repayment-partial') as { principal_cents: number };
     expect(repaymentRow.principal_cents).toBe(40000);
 
     const after = (
@@ -774,14 +774,14 @@ describe('POST /api/transactions/import', () => {
 
     const neutralRow = db
       .prepare('SELECT entry_type, principal_cents FROM transactions WHERE idempotency_key = ?')
-      .get('k-mixed-repayment') as { entry_type: string; principal_cents: number };
+      .get('u_001::k-mixed-repayment') as { entry_type: string; principal_cents: number };
     expect(neutralRow).toEqual({ entry_type: 'repayment', principal_cents: 100000 });
 
     const interestRow = db
       .prepare(
         'SELECT entry_type, direction, amount_cents, category_id, principal_cents FROM transactions WHERE idempotency_key = ?'
       )
-      .get('k-mixed-repayment#interest') as {
+      .get('u_001::k-mixed-repayment#interest') as {
       entry_type: string;
       direction: string;
       amount_cents: number;
@@ -834,7 +834,7 @@ describe('POST /api/transactions/import', () => {
       .prepare(
         'SELECT entry_type, direction, amount_cents, category_id, principal_cents FROM transactions WHERE idempotency_key = ?'
       )
-      .get('k-interest-only#interest') as {
+      .get('u_001::k-interest-only#interest') as {
       entry_type: string;
       direction: string;
       amount_cents: number;
@@ -990,14 +990,16 @@ describe('POST /api/transactions/import', () => {
        VALUES ('tx_wedge', 'u_001', 'expense', 'explicit', 1000, '某商户', '历史账单',
                '2026-11-14T12:00:00+08:00', '2026-11-14', 'explicit', NULL, 1, 'rule', 0.9, 'confirmed',
                'text', NULL, 0, ?, '2026-11-14T12:00:00+08:00', '2026-11-14T12:00:00+08:00')`
-    ).run(key);
+    ).run(`u_001::${key}`);
 
     const response = await send([record({ idempotencyKey: key, amount: 10, rawText: '瑞幸 10' })]);
     expect(response.body.results[0].status).toBe('duplicate');
     expect(response.body.results[0].transactionId).toBe('tx_wedge');
     expect(transactionCount()).toBe(before + 1);
 
-    const intake = db.prepare('SELECT status FROM intake_log WHERE idempotency_key = ?').get(key) as {
+    const intake = db
+      .prepare('SELECT status FROM intake_log WHERE idempotency_key = ?')
+      .get(`u_001::${key}`) as {
       status: string;
     };
     expect(intake.status).toBe('confirmed');
@@ -1021,7 +1023,7 @@ describe('POST /api/transactions/import', () => {
                '2026-11-15T12:00:00+08:00', '2026-11-15', 'explicit', NULL, 9, 'rule', 0.3, 'confirmed',
                'text', NULL, 0, ?, '2026-11-15T12:00:00+08:00', '2026-11-15T12:00:00+08:00',
                'refund', 'tx_neutral_orig', NULL, NULL)`
-    ).run(key);
+    ).run(`u_001::${key}`);
 
     const response = await send([
       record({
@@ -1046,7 +1048,9 @@ describe('POST /api/transactions/import', () => {
       .get('tx_neutral_orig') as { status: string };
     expect(originalRow.status).toBe('confirmed');
 
-    const intake = db.prepare('SELECT status FROM intake_log WHERE idempotency_key = ?').get(key) as {
+    const intake = db
+      .prepare('SELECT status FROM intake_log WHERE idempotency_key = ?')
+      .get(`u_001::${key}`) as {
       status: string;
     };
     expect(intake.status).toBe('confirmed');

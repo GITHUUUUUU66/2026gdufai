@@ -6,7 +6,7 @@ describe('数据库迁移与种子', () => {
   it('首次打开会执行迁移并记录版本', () => {
     const db = openDatabase(':memory:');
     const version = Number(db.pragma('user_version', { simple: true }));
-    expect(version).toBe(3);
+    expect(version).toBe(4);
     db.close();
   });
 
@@ -18,6 +18,8 @@ describe('数据库迁移与种子', () => {
     const names = rows.map((row) => row.name);
     for (const table of [
       'users',
+      'auth_accounts',
+      'auth_sessions',
       'categories',
       'user_category_rules',
       'transactions',

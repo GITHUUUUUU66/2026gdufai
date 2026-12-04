@@ -2,7 +2,7 @@
 
 > 2026 GDUF AI Studio 考核 · 方向一 · 选题 A。
 > 状态：开发中。本 README 中标注「待补」的部分随开发进度更新，**启动命令必须与实际一致**。
-> 前端页面路由：`/`（首页与时钟导航）、`/capture`（智能记账）、`/transactions`（账单明细）、`/stats`（消费统计）、`/budget`（月度预算）、`/assistant`（AI 助手对话子页）。
+> 前端页面路由：`/`（首页与 AI 对话）、`/capture`（智能记账）、`/transactions`（账单明细）、`/stats`（消费统计）、`/budget`（月度预算）；AI 对话保留右下角「问问 AI」悬浮窗，原 `/assistant` 独立页已下线并重定向到首页。
 
 ## 项目说明
 
@@ -14,7 +14,7 @@
 |---|---|---|---|---|
 | MVP-1 | 自然语言 / 语音记账 + 小票截图 OCR，识别结果可确认修正 | M1 | 已实现（上传/抽取路由、文字/语音/图片识别、追问与确认入库已合入） | 单元测试 stub + 路由级虚构素材验证；真实 AI 语音与完整追问链路人工验收待补 |
 | MVP-2 | 消费自动分类，按类别 / 时间维度统计 | M2 | 已实现分类入库、统计与中性记录处理 | backend test/m2；frontend/verify2.test.ts |
-| MVP-3 | 自然语言查账与 AI 助手多轮对话 | M3 + 前端 | 真实模式下 `/assistant` 与悬浮窗通过服务端 `POST /api/assistant/chat`（Responses 协议）调用受控查账/预算/草稿工具；统计页与离线演示模式保留 `query.ts` 双轨规则解析 | backend test/assistant；frontend/app-query.test.ts、app-assistant.test.ts |
+| MVP-3 | 自然语言查账与 AI 助手多轮对话 | M3 + 前端 | 真实模式下右下角「问问 AI」悬浮窗通过服务端 `POST /api/assistant/chat`（Responses 协议）调用受控查账/预算/草稿工具；统计页与离线演示模式保留 `query.ts` 双轨规则解析 | backend test/assistant；frontend/app-query.test.ts、app-assistant.test.ts |
 | MVP-4 | 月度预算设定与超支提醒 | M4 | 已实现预算 CRUD、超支提醒与重算 | backend test/m4；frontend/app-budget.test.ts |
 | 扩展 | 多轮追问、可视化报表 | — | 已实现（多轮追问、统计图与近 7 天记账树） | 前后端测试与浏览器回归 |
 | 扩展 | 游戏化成长 | M2 + 前端 | 已实现（累计记账天数、阶段与距下一阶段天数） | backend test/m2/recording-progress.test.ts；frontend/app-recording-tree.test.ts |
@@ -24,7 +24,7 @@
 
 - 后端：Node.js + TypeScript + Fastify + SQLite（better-sqlite3）
 - 前端：Vite + Vue 3 + TypeScript
-- AI 能力：OpenAI 兼容协议统一适配（M1 通过 Node 22 原生 `fetch` 调用 Chat Completions JSON 文本/追问抽取、Vision 多模态小票识别与 `/audio/transcriptions` 语音转写，支持 DeepSeek `/tools/ocr`、`/tools/asr` 等；「问问其喵」多轮 Agent 对话通过服务端 `POST /api/assistant/chat` 调用 **Responses 协议 `POST {LLM_API_BASE_URL}/responses`** 并显式设置 `store: false`；选型见 [ADR-0002](docs/decisions/ADR-0002-m1-ai-provider-adapter.md)）
+- AI 能力：OpenAI 兼容协议统一适配（M1 通过 Node 22 原生 `fetch` 调用 Chat Completions JSON 文本/追问抽取、Vision 多模态小票识别与 `/audio/transcriptions` 语音转写，支持 DeepSeek `/tools/ocr`、`/tools/asr` 等；「问问 AI」多轮 Agent 对话通过服务端 `POST /api/assistant/chat` 调用 **Responses 协议 `POST {LLM_API_BASE_URL}/responses`** 并显式设置 `store: false`；选型见 [ADR-0002](docs/decisions/ADR-0002-m1-ai-provider-adapter.md)）
 - 工程：pnpm workspace、Vitest、Docker Compose
 
 架构与模块边界见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，选型理由见 [ADR-0001](docs/decisions/ADR-0001-tech-stack.md)。
@@ -52,17 +52,22 @@ docker compose up --build
 数据库与上传目录在容器内固定为 `/app/data/app.db`、`/app/uploads`；`docker compose down` 保留数据，`down --volumes` 会删除数据。
 部署与本地运行时，`UPLOAD_DIR` 应指向真实受控目录（勿经由不可控符号链接）；受控读写在 Linux 下通过 `O_NOFOLLOW`、`fstat` 与逐级 `realpath` 拦截符号链接与 TOCTOU，Windows 下 `O_NOFOLLOW` 回退并由逐级 `lstat` + `realpath` 校验兜底。
 
-### 用户与鉴权变量（契约 v1.2）
+### 用户与鉴权变量（契约 v1.2 / v1.12 DSH 风格会话扩展）
 
 | 变量 | 默认值 | 用途 | 实现状态 |
 |---|---|---|---|
-| `DEMO_USER_ID` | `u_001` | 单用户演示的唯一用户；入站记录的 `userId` 必须与之一致，否则整批 `INVALID_BATCH` | 已实现（服务端校验 + 前端 `VITE_DEMO_USER_ID`） |
-| `APP_AUTH_TOKEN` | `change-me` | Bearer 鉴权令牌；为空或 `change-me` 时按开发模式放行 | 已实现（`/api/*` Bearer 校验） |
+| `AUTH_REQUIRED` | 非 `test` 环境为 `true` | 开启全站强门禁；未登录时拦截全部业务 `/api/*` 并锁定前端在星空登录门禁 | 已实现（`onRequest` + 前端门禁） |
+| `AUTH_ALLOW_REGISTER` | 生产 `false` / 非生产 `true`（docker compose 演示容器显式默认 `true`，属演示例外） | 是否开放自助注册；未预置管理员且开放注册时，首个账号自动成为 `admin`，其余为 `user`，数据按 `userId` 严格隔离 | 已实现（`POST /api/auth/register`） |
+| `AUTH_SESSION_TTL_SEC` | `604800`（7 天） | SQLite `auth_sessions` 持久化会话与 `HttpOnly` Cookie 有效期（秒） | 已实现 |
+| `AUTH_COOKIE_SECURE` | `false` | 强制 Cookie 携带 `Secure`（或由 `X-Forwarded-Proto: https` 自动开启） | 已实现 |
+| `AUTH_ADMIN_USERNAME` / `AUTH_ADMIN_PASSWORD` / `AUTH_ADMIN_PASSWORD_HASH` | 空 | 可选启动期预置管理员（绑定 `DEMO_USER_ID`，密码使用 Node 原生 `scrypt` 加盐哈希） | 已实现（`seedAdminAccount`） |
+| `DEMO_USER_ID` | `u_001` | Bearer 兼容模式与开发免密模式的默认用户；多用户 Cookie 会话各自使用独立 `userId` | 已实现（服务端校验 + 前端 `VITE_DEMO_USER_ID`） |
+| `APP_AUTH_TOKEN` | `change-me` | 兼容 Bearer 鉴权令牌；非占位值时可通过 `Authorization: Bearer` 接入，或与 Cookie 会话并行使用 | 已实现（`/api/*` 双轨校验） |
 | `VITE_DEMO_USER_ID` | `u_001` | 前端构建期变量；必须与 `DEMO_USER_ID` 相同 | 已实现（未配置时按 `u_001`） |
 
-Compose 构建自动使用 `DEMO_USER_ID` 设置前端的 `VITE_DEMO_USER_ID`。更换演示用户后执行 `docker compose up --build`；直接运行 Docker build 时可用同名 build arg 设置前端用户，并确保运行时 `DEMO_USER_ID` 相同。分开开发前后端时，在根 `.env` 中同时设置这两个变量。
+`docker compose` 演示容器默认 `AUTH_ALLOW_REGISTER=true` 以便空库首次启动（这是对「生产默认 `false`」的唯一例外，见 `docker-compose.yml` 注释）；容器内 `NODE_ENV=production`，因此正式部署必须在 `.env` 中显式设为 `false`，并同时配置 `AUTH_ADMIN_USERNAME` + `AUTH_ADMIN_PASSWORD_HASH` 预置管理员，不要依赖首个注册账号成为 admin。Compose 构建自动使用 `DEMO_USER_ID` 设置前端的 `VITE_DEMO_USER_ID`。更换演示用户后执行 `docker compose up --build`；直接运行 Docker build 时可用同名 build arg 设置前端用户，并确保运行时 `DEMO_USER_ID` 相同。分开开发前后端时，在根 `.env` 中同时设置这两个变量。
 
-启用 `APP_AUTH_TOKEN` 后，在页面的会话鉴权入口输入同一令牌。API 请求携带 Bearer 头；令牌仅保存在当前页面内存，刷新后重新输入。不要把令牌改成 `VITE_*` 变量或写入前端代码。生产必须配置非占位值。
+默认真实模式下采用 DSH 风格「账号密码 + SQLite `auth_sessions` `HttpOnly; SameSite=Lax` Cookie + 失败限流」全站门禁，支持多账号数据隔离与「设备会话」实时查看/踢出。若需自动化脚本直连，仍可配置 `APP_AUTH_TOKEN` 并通过 Bearer 头或在弹窗「服务令牌」标签接入。生产部署请先用 `AUTH_ADMIN_USERNAME` + `AUTH_ADMIN_PASSWORD_HASH` 预置管理员，并保持 `AUTH_ALLOW_REGISTER=false`；生产默认关闭自助注册，不要依赖首个注册账号成为 admin。生产部署严禁提交真实 `.env` 或明文口令。
 
 ### AI 服务变量（M1 多模态识别与抽取）
 
@@ -77,7 +82,7 @@ Compose 构建自动使用 `DEMO_USER_ID` 设置前端的 `VITE_DEMO_USER_ID`。
 | `ASR_MODEL` | `whisper-1`（仅 `openai-asr` 使用） | 语音转写模型名 | 已接入 |
 | `AI_TIMEOUT_MS` | `30000` | 外部 AI HTTP 请求超时毫秒数（`1–2147483647`，含响应体读取） | 已接入 |
 
-> **对话数据外发说明**：在真实模式（`VITE_USE_MOCK=false`）下使用「问问其喵」多轮对话时，服务端仅在用户主动提问时将对话上下文及工具查出的账单统计/明细/预算摘要发往配置的 LLM `POST /responses` 接口，并显式传入 `store: false`（DeepSeek `/v1/responses` 已实测支持，防止上游留存账务对话；兼容第三方网关以服务端支持为准）。服务端不外发密钥与宿主机文件路径，也不跳过「智能记账」确认直接写库。
+> **对话数据外发说明**：在真实模式（`VITE_USE_MOCK=false`）下使用「问问 AI」悬浮窗多轮对话时，服务端仅在用户主动提问时将对话上下文及工具查出的账单统计/明细/预算摘要发往配置的 LLM `POST /responses` 接口，并显式传入 `store: false`（DeepSeek `/v1/responses` 已实测支持，防止上游留存账务对话；兼容第三方网关以服务端支持为准）。服务端不外发密钥与宿主机文件路径，也不跳过「智能记账」确认直接写库。
 
 #### 已有数据卷出现权限错误
 

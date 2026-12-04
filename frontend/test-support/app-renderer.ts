@@ -54,6 +54,13 @@ const renderer = createRenderer<TestNode, TestNode>({
     if (key === 'selected') node.selected = Boolean(value);
     if (key === 'multiple') node.multiple = Boolean(value);
   },
+  insertStaticContent(content, parent, anchor = null) {
+    const node = new TestNode('#static', content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+    const index = anchor ? parent.children.indexOf(anchor) : -1;
+    parent.children.splice(index < 0 ? parent.children.length : index, 0, node);
+    node.parent = parent;
+    return [node, node];
+  },
 });
 
 export function allNodes(root: TestNode): TestNode[] { return [root, ...root.children.flatMap(allNodes)]; }

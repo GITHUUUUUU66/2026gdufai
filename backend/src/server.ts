@@ -3,6 +3,7 @@ import { loadConfig } from './config/index.ts';
 import { openDatabase } from './db/client.ts';
 import { seedCategories } from './db/seed/categories.ts';
 import { seedDemoUser } from './db/seed/users.ts';
+import { countAuthAccounts, seedAdminAccount } from './modules/auth/index.ts';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { registerFrontend } from './frontend.ts';
@@ -11,8 +12,20 @@ const config = loadConfig();
 const db = openDatabase(config.databasePath);
 seedCategories(db);
 seedDemoUser(db, config.demoUserId);
+seedAdminAccount(db, config);
 
 const app = buildApp({ config, db });
+if (config.authRequired === true && countAuthAccounts(db) === 0) {
+  if (config.authAllowRegister === false) {
+    db.close();
+    throw new Error(
+      '未检测到任何登录账号且已关闭自助注册：请配置 AUTH_ADMIN_USERNAME + AUTH_ADMIN_PASSWORD_HASH 预置管理员，或在受控环境临时设置 AUTH_ALLOW_REGISTER=true 完成首次注册。'
+    );
+  }
+  app.log.warn(
+    '当前无任何账号且开放注册，首个注册账号将成为 admin；初始化完成后请关闭 AUTH_ALLOW_REGISTER。'
+  );
+}
 const frontendRoot = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
 if (existsSync(`${frontendRoot}/index.html`)) {
   await registerFrontend(app, frontendRoot);

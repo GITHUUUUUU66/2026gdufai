@@ -48,8 +48,9 @@ it('API stub 验证 App 身份、401 令牌修正后原批次重试及图片/语
     const retry = allNodes(mounted.root).find(node => node.kind === 'button' && visibleText(node).trim() === '重试原提交')!;
     await dispatch(retry, 'click');
     expect(visibleText(mounted.root)).toContain('已入库');
-    expect(client.mock.calls[0]![1]?.body).toBe(client.mock.calls[1]![1]?.body);
-    const firstBatch = JSON.parse(String(client.mock.calls[0]![1]?.body)) as ImportBatch;
+    const importCalls = () => client.mock.calls.filter(([u]) => String(u).includes('/api/transactions/import'));
+    expect(importCalls()[0]![1]?.body).toBe(importCalls()[1]![1]?.body);
+    const firstBatch = JSON.parse(String(importCalls()[0]![1]?.body)) as ImportBatch;
     expect(firstBatch.records[0]).toMatchObject({ userId: 'u_001', amount: 24.5, sourceRef: null });
     const firstKey = firstBatch.records[0]!.idempotencyKey;
     await mounted.router.push('/stats'); await mounted.router.push('/capture'); await nextTick();
@@ -59,10 +60,10 @@ it('API stub 验证 App 身份、401 令牌修正后原批次重试及图片/语
       { rawText: '演示小票：午饭 29 元', amount: 29, merchant: null, direction: 'expense',
         occurredAt: '2026-11-17T12:00:00+08:00', modality: 'image', sourceRef: 'uploads/2026/11/recognized.jpg', confidence: 0.9 },
     ]);
-    await nextTick(); expect(client).toHaveBeenCalledTimes(2);
+    await nextTick(); expect(importCalls()).toHaveLength(2);
     const confirm = allNodes(mounted.root).find(node => node.kind === 'button' && visibleText(node).includes('确认并提交'))!;
     await dispatch(confirm, 'click');
-    const batch = JSON.parse(String(client.mock.calls[2]![1]?.body)) as ImportBatch;
+    const batch = JSON.parse(String(importCalls()[2]![1]?.body)) as ImportBatch;
     expect(batch.records.map(record => ({ modality: record.modality, sourceRef: record.sourceRef }))).toEqual([
       { modality: 'voice', sourceRef: 'uploads/2026/11/recognized.webm' },
       { modality: 'image', sourceRef: 'uploads/2026/11/recognized.jpg' },

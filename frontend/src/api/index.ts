@@ -4,11 +4,14 @@ import type {
   CategoryItem,
   ImportBatch,
   ImportResult,
+  PatchedTransaction,
+  PatchTransactionInput,
   RecordingProgress,
   StatsQuery,
   StatsResponse,
   TransactionListResponse,
   TransactionQuery,
+  VoidTransactionResult,
 } from '../types/contract';
 import { createApiError, isMockEnabled, request } from './request';
 import { nowIso } from '../utils/datetime';
@@ -17,7 +20,9 @@ import {
   mockGetBudgets,
   mockGetCategories,
   mockListTransactions,
+  mockPatchTransaction,
   mockPutBudget,
+  mockVoidTransaction,
 } from '../mock/db';
 import { mockGetRecordingProgress, mockGetStats } from '../mock/stats';
 import { mockImportBatch } from '../mock/import';
@@ -159,4 +164,25 @@ export async function importBatch(batch: ImportBatch): Promise<ImportResult> {
     throw createApiError('INVALID_RESPONSE', '入站响应缺少有效的 results 列表');
   }
   return res;
+}
+
+/**
+ * 修改已确认普通账单的分类、金额、商户或发生时间。
+ */
+export async function patchTransaction(id: string, input: PatchTransactionInput): Promise<PatchedTransaction> {
+  if (isMockEnabled()) return mockPatchTransaction(id, input);
+  return request<PatchedTransaction>(`/api/transactions/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}
+
+/**
+ * 软作废已确认普通账单（幂等）。
+ */
+export async function voidTransaction(id: string): Promise<VoidTransactionResult> {
+  if (isMockEnabled()) return mockVoidTransaction(id);
+  return request<VoidTransactionResult>(`/api/transactions/${encodeURIComponent(id)}/void`, {
+    method: 'POST',
+  });
 }

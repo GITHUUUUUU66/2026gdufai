@@ -1,9 +1,21 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import HomeClockNav from '../components/HomeClockNav.vue';
+import { computed, inject, onMounted, ref, watch } from 'vue';
+import { routeLocationKey } from 'vue-router';
 import HomeCosmos from '../components/HomeCosmos.vue';
+import ChatComposer from '../components/chat/ChatComposer.vue';
+import ChatMessageStream from '../components/chat/ChatMessageStream.vue';
+import ChatSidebar from '../components/chat/ChatSidebar.vue';
+import { QUICK_PROMPTS, useAssistantChat } from '../composables/useAssistantChat';
+import { useAuthSession } from '../composables/useAuthSession';
 
 const motionPaused = ref(false);
+const route = inject(routeLocationKey, null);
+watch(() => route?.path, () => { mobileSidebarOpen.value = false; });
+const sidebarCollapsed = ref(false);
+const mobileSidebarOpen = ref(false);
+const chat = useAssistantChat();
+const auth = useAuthSession();
+const isEmptyChat = computed(() => chat.messages.value.every(m => m.id === 'welcome'));
 
 onMounted(() => {
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
@@ -11,143 +23,88 @@ onMounted(() => {
   }
 });
 
-const capabilities = [
-  '多模态记账：支持一句话、小票图片或语音录入，先核对再入库。',
-  '账单明细：按分类与记录类型筛选，默认收起次要字段保持列表清爽。',
-  '消费统计：先看核心收支摘要，按需切换分类占比或近 7 天趋势。',
-  '月度预算：总预算进度置顶，接近与超支阈值清晰区分提醒。',
-];
+const onSend = (preset?: string) => { void chat.send(preset); };
+const onSendAttachment = (file: File, caption: string) => { void chat.sendAttachment(file, caption); };
 </script>
 
 <template>
-  <section class="home-page" :class="{ 'is-motion-paused': motionPaused }">
+  <section class="gpt-home" :class="{ 'is-motion-paused': motionPaused }">
     <HomeCosmos :paused="motionPaused" />
-    <div class="hero-card">
-      <div class="hero-copy">
-        <p class="eyebrow">个人记账与消费分析</p>
-        <h1 class="hero-title">其喵理财助手</h1>
-        <p class="hero-desc">一句话、一张小票，记清每一笔。</p>
-        <RouterLink to="/capture" class="btn-primary">开始记账</RouterLink>
+
+    <ChatSidebar
+      :collapsed="sidebarCollapsed"
+      :mobile-open="mobileSidebarOpen"
+      :motion-paused="motionPaused"
+      :sessions="chat.sessions.value"
+      :active-session-id="chat.activeSessionId.value"
+      @toggle-collapse="sidebarCollapsed = true"
+      @close-mobile="mobileSidebarOpen = false"
+      @new-chat="chat.newThread()"
+      @select-chat="chat.selectThread($event)"
+      @delete-chat="chat.deleteThread($event)"
+      @toggle-motion="motionPaused = !motionPaused"
+    />
+
+    <div class="chat-stage">
+      <header class="stage-top">
+        <div class="stage-left">
+          <button type="button" class="top-btn mobile-only" aria-label="打开菜单" @click="mobileSidebarOpen = true">☰</button>
+          <button v-if="sidebarCollapsed" type="button" class="top-btn desktop-only" aria-label="展开侧边栏" @click="sidebarCollapsed = false">☰</button>
+          <span class="model-pill">其喵 AI · {{ chat.isMock ? '演示工作台' : '智能记账对话' }}</span>
+        </div>
+        <div class="stage-right">
+          <div v-if="!chat.isMock" class="mode-switch" role="radiogroup" aria-label="对话模式">
+            <button type="button" :class="{ 'is-active': chat.mode.value === 'query' }" @click="chat.mode.value = 'query'">查账对话</button>
+            <button type="button" :class="{ 'is-active': chat.mode.value === 'capture' }" @click="chat.mode.value = 'capture'">识别记账</button>
+          </div>
+          <button type="button" class="top-btn" @click="auth.openLogin()">{{ auth.authenticated.value ? auth.displayName.value : '登录' }}</button>
+        </div>
+      </header>
+
+      <div v-if="isEmptyChat" class="welcome-center">
+        <h1 class="welcome-title">今天想记一笔，还是查查账单？</h1>
+        <p class="welcome-sub">一句话、一张小票或一段语音，在星空下记清每一笔。</p>
+        <div class="composer-box is-hero">
+          <ChatComposer v-model="chat.input.value" input-id="home-assistant-input" :busy="chat.busy.value" @submit="onSend()" @submit-attachment="onSendAttachment" @abort="chat.abort()" />
+        </div>
+        <div class="prompt-chips" aria-label="快捷示例">
+          <button v-for="q in QUICK_PROMPTS" :key="q" type="button" class="prompt-chip" :disabled="chat.busy.value" @click="onSend(q)">{{ q }}</button>
+        </div>
       </div>
-      <HomeClockNav />
-    </div>
 
-    <div class="cosmos-controls">
-      <span class="cosmos-hint">移动光标引动星轨 · 拖拽旋转星盘 · 点击泛起星尘</span>
-      <button
-        type="button"
-        class="motion-toggle"
-        :aria-pressed="motionPaused"
-        @click="motionPaused = !motionPaused"
-      >
-        {{ motionPaused ? '恢复星空动效' : '暂停星空动效' }}
-      </button>
+      <template v-else>
+        <div class="thread-wrap">
+          <ChatMessageStream :messages="chat.messages.value" :busy="chat.busy.value" />
+        </div>
+        <div class="composer-dock">
+          <div class="composer-box">
+            <ChatComposer v-model="chat.input.value" input-id="home-assistant-input" :busy="chat.busy.value" @submit="onSend()" @submit-attachment="onSendAttachment" @abort="chat.abort()" />
+          </div>
+        </div>
+      </template>
     </div>
-
-    <details class="capability-note">
-      <summary>了解四个核心功能（按需展开）</summary>
-      <ul>
-        <li v-for="item in capabilities" :key="item">{{ item }}</li>
-      </ul>
-    </details>
   </section>
 </template>
 
 <style scoped>
-.home-page { display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-4); }
-.hero-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  align-items: center;
-  gap: var(--space-8);
-  min-height: min(64vh, 520px);
-  padding: var(--space-5) 0;
-}
-.hero-copy { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); }
-.eyebrow { margin: 0; font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.2em; color: var(--cosmos-slate); }
-.hero-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(36px, 3.2vw + 20px, 60px);
-  font-weight: 600;
-  line-height: 1.08;
-  letter-spacing: var(--cosmos-title-tracking);
-  color: var(--cosmos-lunar);
-  text-shadow: 0 0 48px rgba(165, 180, 252, 0.2);
-}
-.hero-desc { margin: 0; max-width: 26em; font-size: var(--text-lg); color: var(--cosmos-slate); }
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--size-touch);
-  margin-top: var(--space-2);
-  padding: var(--space-2) var(--space-6);
-  border-radius: var(--radius-pill);
-  background: var(--cta-night);
-  color: var(--cosmos-mid);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-decoration: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(244, 242, 255, 0.18), 0 12px 40px -12px rgba(165, 180, 252, 0.55);
-  transition: transform var(--dur-spotlight) var(--ease-out-expo), box-shadow var(--dur-spotlight) var(--ease-out-expo);
-}
-.btn-primary:hover {
-  transform: translateY(-1px);
-  box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(244, 242, 255, 0.3), 0 16px 48px -10px rgba(199, 231, 255, 0.6);
-}
-.cosmos-controls {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-lg);
-  background: var(--cosmos-glass-fill);
-  -webkit-backdrop-filter: blur(var(--cosmos-glass-blur));
-  backdrop-filter: blur(var(--cosmos-glass-blur));
-  box-shadow: inset 0 1px 0 var(--cosmos-glass-edge-spec), inset 0 0 0 1px var(--cosmos-glass-edge-dim);
-}
-.cosmos-hint { font-size: var(--text-xs); color: var(--cosmos-slate); }
-.motion-toggle {
-  min-height: var(--size-touch);
-  padding: var(--space-1) var(--space-4);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: rgba(165, 180, 252, 0.12);
-  color: var(--cosmos-lunar);
-  font: inherit;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(244, 242, 255, 0.16), inset 0 0 0 1px rgba(165, 180, 252, 0.24);
-  transition: background-color var(--dur-spotlight) var(--ease-out-expo);
-}
-.motion-toggle:hover { background: rgba(165, 180, 252, 0.22); }
-.home-page.is-motion-paused :deep(.clock-ring::before) { animation-play-state: paused; }
-.capability-note {
-  position: relative;
-  z-index: 1;
-  border-radius: var(--radius-lg);
-  padding: var(--space-3) var(--space-4);
-  color: var(--cosmos-lunar);
-  background: var(--cosmos-glass-fill);
-  -webkit-backdrop-filter: blur(var(--cosmos-glass-blur));
-  backdrop-filter: blur(var(--cosmos-glass-blur));
-  box-shadow: inset 0 1px 0 var(--cosmos-glass-edge-spec), inset 0 0 0 1px var(--cosmos-glass-edge-dim);
-}
-.capability-note summary { cursor: pointer; min-height: var(--size-touch); display: flex; align-items: center; font-size: var(--text-sm); font-weight: 600; }
-.capability-note ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); display: grid; gap: var(--space-2); font-size: var(--text-sm); color: var(--cosmos-slate); }
-@media (max-width: 767px) {
-  .home-page { padding: var(--space-3); gap: var(--space-4); }
-  .hero-card { grid-template-columns: 1fr; min-height: auto; gap: var(--space-6); padding: var(--space-4) 0 var(--space-2); }
-  .hero-copy { align-items: stretch; }
-  .btn-primary { width: 100%; }
-  .cosmos-controls { padding: var(--space-2) var(--space-3); }
-  .motion-toggle { width: 100%; }
-}
+.gpt-home { position: relative; height: 100dvh; overflow: hidden; display: flex; width: 100%; }
+.chat-stage { position: relative; z-index: 1; flex: 1; min-width: 0; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+.stage-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
+.stage-left, .stage-right { display: flex; align-items: center; gap: 8px; }
+.model-pill { padding: 6px 12px; border-radius: var(--radius-pill); background: rgba(13, 10, 28, 0.56); border: var(--border-width) solid rgba(244, 242, 255, 0.12); color: var(--cosmos-lunar); font-size: var(--text-xs); font-weight: 600; backdrop-filter: blur(12px); }
+.top-btn { min-height: 36px; padding: 6px 12px; border-radius: var(--radius-pill); border: var(--border-width) solid rgba(244, 242, 255, 0.16); background: rgba(13, 10, 28, 0.68); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+.mode-switch { display: inline-flex; padding: 2px; border-radius: var(--radius-pill); background: rgba(13, 10, 28, 0.68); border: var(--border-width) solid var(--color-border); }
+.mode-switch button { border: 0; padding: 5px 10px; border-radius: var(--radius-pill); background: transparent; color: var(--cosmos-slate); font: inherit; font-size: 11px; cursor: pointer; }
+.mode-switch button.is-active { background: rgba(165, 180, 252, 0.22); color: var(--cosmos-lunar); font-weight: 600; }
+.welcome-center { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: var(--space-4); text-align: center; }
+.welcome-title { margin: 0; font-family: var(--font-display); font-size: clamp(26px, 3vw + 12px, 40px); font-weight: 600; letter-spacing: -0.02em; color: var(--cosmos-lunar); text-shadow: 0 0 36px rgba(165, 180, 252, 0.25); }
+.welcome-sub { margin: 0; font-size: var(--text-sm); color: var(--cosmos-slate); }
+.composer-box { width: min(100%, 48rem); margin: 0 auto; }
+.prompt-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 44rem; }
+.prompt-chip { min-height: 36px; padding: 6px 14px; border-radius: var(--radius-pill); border: var(--border-width) solid rgba(244, 242, 255, 0.14); background: rgba(13, 10, 28, 0.62); backdrop-filter: blur(12px); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+.prompt-chip:hover { border-color: var(--cosmos-periwinkle); }
+.thread-wrap { flex: 1; min-height: 0; width: min(100%, 48rem); margin: 0 auto; padding: 0 var(--space-4); display: flex; flex-direction: column; }
+.composer-dock { flex-shrink: 0; position: sticky; bottom: 0; padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, transparent, rgba(5, 3, 10, 0.72) 45%); }
+.mobile-only { display: none; }
+@media (max-width: 767px) { .mobile-only { display: inline-grid; place-items: center; } .desktop-only { display: none; } .stage-top { padding: var(--space-2) var(--space-3); } .thread-wrap, .composer-dock { padding-left: var(--space-3); padding-right: var(--space-3); } }
 </style>

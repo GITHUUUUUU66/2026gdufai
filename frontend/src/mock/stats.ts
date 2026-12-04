@@ -21,7 +21,7 @@ function isPresetCategory(categoryId: number): boolean {
   return false;
 }
 
-function buildBucketCategories(bucketTxs: TransactionItem[], totalDirCents: number): StatsCategory[] {
+function buildBucketCategories(bucketTxs: TransactionItem[], bucketExp: number, bucketInc: number): StatsCategory[] {
   const map = new Map<number, StatsCategory>();
   for (const tx of bucketTxs) {
     if (!tx.category) continue;
@@ -44,7 +44,8 @@ function buildBucketCategories(bucketTxs: TransactionItem[], totalDirCents: numb
   }
   const result: StatsCategory[] = [];
   for (const entry of map.values()) {
-    entry.ratio = totalDirCents > 0 ? Number((entry.totalCents / totalDirCents).toFixed(4)) : 0;
+    const dirTotal = entry.kind === 'expense' ? bucketExp : bucketInc;
+    entry.ratio = dirTotal > 0 ? Number((entry.totalCents / dirTotal).toFixed(4)) : 0;
     result.push(entry);
   }
   return result;
@@ -66,7 +67,7 @@ export function mockGetStats(query: StatsQuery, recentAnchor = DEMO_TODAY): Stat
   );
 
   const buckets: StatsBucket[] = [];
-  const overallCatMap = new Map<number, TopCategory>();
+  const overallCatMap = new Map<number, TopCategory & { kind: 'expense' | 'income' }>();
   let totalExpenseCents = 0;
   let totalIncomeCents = 0;
   let totalCount = 0;
@@ -98,6 +99,7 @@ export function mockGetStats(query: StatsQuery, recentAnchor = DEMO_TODAY): Stat
           overallCatMap.set(tx.category.id, {
             categoryId: tx.category.id,
             name: tx.category.name,
+            kind: tx.direction,
             totalCents: tx.amountCents,
             ratio: 0,
           });
@@ -105,27 +107,26 @@ export function mockGetStats(query: StatsQuery, recentAnchor = DEMO_TODAY): Stat
       }
     }
 
-    const dirTotal =
-      direction === 'expense' ? bucketExp : direction === 'income' ? bucketInc : bucketExp + bucketInc;
     buckets.push({
       period,
       expenseCents: bucketExp,
       incomeCents: bucketInc,
       count: bucketCount,
-      categories: buildBucketCategories(dirTxs, dirTotal),
+      categories: buildBucketCategories(dirTxs, bucketExp, bucketInc),
     });
     totalExpenseCents += bucketExp;
     totalIncomeCents += bucketInc;
     totalCount += bucketCount;
   }
 
-  const targetTotal =
-    direction === 'expense' ? totalExpenseCents : direction === 'income' ? totalIncomeCents : totalExpenseCents + totalIncomeCents;
+  const topKind = direction === 'income' ? 'income' : 'expense';
+  const targetTotal = topKind === 'expense' ? totalExpenseCents : totalIncomeCents;
   let topCategory: TopCategory | null = null;
   for (const item of overallCatMap.values()) {
-    item.ratio = targetTotal > 0 ? Number((item.totalCents / targetTotal).toFixed(4)) : 0;
+    if (item.kind !== topKind) continue;
+    const ratio = targetTotal > 0 ? Number((item.totalCents / targetTotal).toFixed(4)) : 0;
     if (!topCategory || item.totalCents > topCategory.totalCents) {
-      topCategory = item;
+      topCategory = { categoryId: item.categoryId, name: item.name, totalCents: item.totalCents, ratio };
     }
   }
 

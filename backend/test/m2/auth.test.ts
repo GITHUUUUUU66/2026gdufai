@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../../src/app.ts';
-import type { AppConfig } from '../../src/config/index.ts';
+import { loadConfig, type AppConfig } from '../../src/config/index.ts';
 import { openDatabase } from '../../src/db/client.ts';
 import { seedCategories } from '../../src/db/seed/categories.ts';
 import { seedDemoUser } from '../../src/db/seed/users.ts';
@@ -49,5 +49,19 @@ describe('鉴权中间件', () => {
     });
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ error: { code: 'INVALID_BATCH' } });
+  });
+});
+
+describe('AUTH_ALLOW_REGISTER 默认值', () => {
+  it('生产默认关闭，非生产默认开启，显式配置优先', () => {
+    expect(loadConfig({ NODE_ENV: 'production' }).authAllowRegister).toBe(false);
+    expect(loadConfig({ NODE_ENV: 'development' }).authAllowRegister).toBe(true);
+    expect(loadConfig({ NODE_ENV: 'test' }).authAllowRegister).toBe(true);
+    expect(
+      loadConfig({ NODE_ENV: 'production', AUTH_ALLOW_REGISTER: 'true' }).authAllowRegister
+    ).toBe(true);
+    expect(
+      loadConfig({ NODE_ENV: 'development', AUTH_ALLOW_REGISTER: 'false' }).authAllowRegister
+    ).toBe(false);
   });
 });

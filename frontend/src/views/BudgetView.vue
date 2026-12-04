@@ -3,7 +3,7 @@ import { computed, inject, onMounted, ref, watch } from 'vue';
 import { deleteBudget, getBudgets } from '../api/index';
 import { useCategories } from '../composables/useCategories';
 import type { BudgetItem } from '../types/contract';
-import { nowIso } from '../utils/datetime';
+import { deviceDateKey } from '../utils/datetime';
 import AmountText from '../components/AmountText.vue';
 import BudgetForm from '../components/BudgetForm.vue';
 import EmptyState from '../components/EmptyState.vue';
@@ -12,7 +12,7 @@ import LoadingSkeleton from '../components/LoadingSkeleton.vue';
 
 const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
 const { categories, loadCategories } = useCategories();
-const month = ref(nowIso().slice(0, 7));
+const month = ref(deviceDateKey().slice(0, 7));
 const budgets = ref<BudgetItem[]>([]);
 const editing = ref<BudgetItem | null>(null);
 const dialogOpen = ref(false);
@@ -162,7 +162,7 @@ onMounted(() => { void loadCategories(); void loadBudgets(); });
 .toolbar, .toolbar-actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
 .title { margin: 0; font-size: var(--text-xl); }
 .filter { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
-.filter input { min-height: var(--size-touch); padding: var(--space-1) var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); font-family: inherit; font-size: var(--text-base); }
+.filter input { min-height: var(--size-touch); padding: var(--space-1) var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); font-family: inherit; font-size: var(--text-base); background: var(--color-input-bg); color: var(--color-text); }
 .alert-error { padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-danger-bg); color: var(--color-danger); display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .card { background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
@@ -178,8 +178,8 @@ onMounted(() => { void loadCategories(); void loadBudgets(); });
 .btn { min-height: var(--size-touch); padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); font: inherit; font-size: var(--text-sm); cursor: pointer; }
 .btn-primary { background: var(--color-primary); color: var(--color-primary-contrast); border-color: var(--color-primary); font-weight: 600; }
 .btn-danger { color: var(--color-danger); border-color: var(--color-danger); }
-.budget-dialog { box-sizing: border-box; width: min(92vw, 34rem); padding: var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-xl); background: var(--color-surface); box-shadow: var(--shadow-md); }
+.budget-dialog { box-sizing: border-box; width: min(92vw, 34rem); padding: var(--space-5); border: var(--border-width) solid rgba(165, 180, 252, 0.24); border-radius: var(--radius-xl); background: var(--color-modal-bg); backdrop-filter: blur(20px); color: var(--color-text); box-shadow: var(--shadow-md); }
 .budget-dialog:not([open]) { display: none; }
-.budget-dialog::backdrop { background: rgba(24, 32, 44, 0.45); }
+.budget-dialog::backdrop { background: var(--color-modal-backdrop); }
 @media (max-width: 767px) { .grid { grid-template-columns: 1fr; } }
 </style>

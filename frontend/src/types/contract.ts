@@ -29,7 +29,13 @@ export type HttpErrorCode =
   | 'BUDGET_CONFLICT'
   | 'INVALID_ASSISTANT_INPUT'
   | 'INTERNAL_ERROR'
-  | 'UNAUTHORIZED';
+  | 'UNAUTHORIZED'
+  | 'INVALID_AUTH_INPUT'
+  | 'AUTH_USERNAME_TAKEN'
+  | 'AUTH_RATE_LIMITED'
+  | 'AUTH_REGISTRATION_DISABLED'
+  | 'AUTH_SESSION_NOT_FOUND'
+  | 'FORBIDDEN';
 
 export interface ImportRecord {
   recordId: string;
@@ -283,4 +289,26 @@ export interface TransactionQuery {
   to?: string | null;
   entryType?: 'normal' | 'refund' | 'repayment' | 'all';
   keyword?: string | null;
+}
+
+export interface PatchTransactionInput {
+  categoryId?: number;
+  amountCents?: number;
+  merchant?: string;
+  occurredAt?: string;
+}
+
+export interface PatchedTransaction {
+  id: string;
+  direction: Direction;
+  amountCents: number;
+  merchant: string | null;
+  occurredAt: string;
+  status: string;
+  category: { id: number; name: string; kind: Direction } | null;
+}
+
+export interface VoidTransactionResult {
+  id: string;
+  status: 'void';
 }

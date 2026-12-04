@@ -13,6 +13,7 @@ export interface AssistantMessageInput {
 export interface AssistantChatRequest {
   readonly messages: readonly AssistantMessageInput[];
   readonly sentAt: string;
+  readonly userId?: string;
 }
 
 /** POST /api/assistant/chat 响应载荷。 */

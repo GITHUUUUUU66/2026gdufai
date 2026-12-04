@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AppError } from '../../shared/errors.ts';
 import { invalidBatch } from '../../shared/errors.ts';
 import { toShanghaiDate } from '../../shared/time.ts';
@@ -25,6 +25,13 @@ import {
 
 function invalid(message: string): never {
   throw new AppError('INVALID_QUERY_PARAM', 422, message);
+}
+
+/** 类别为全站共享资源：无认证的开放模式或 admin 可写，普通注册用户只读。 */
+function requireCategoryAdmin(request: FastifyRequest): void {
+  if (request.authUser !== null && request.authUser.role !== 'admin') {
+    throw new AppError('FORBIDDEN', 403, '仅管理员可修改类别');
+  }
 }
 
 function firstValue(value: unknown): string | undefined {
@@ -87,18 +94,26 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
     if (!parsed.ok) {
       throw invalidBatch(parsed.message, parsed.field);
     }
-    // 契约 §0.1：单用户演示，入站 userId 必须等于 DEMO_USER_ID，否则整批拒收。
+    // 入站 userId 必须等于当前鉴权会话用户（兼容单用户 DEMO_USER_ID 与多用户 Cookie 会话）。
     const mismatchIndex = parsed.batch.records.findIndex(
-      (item) => item.userId !== app.config.demoUserId
+      (item) => item.userId !== request.authUserId
     );
     if (mismatchIndex !== -1) {
       throw invalidBatch(
-        `records[${mismatchIndex}].userId 必须等于 DEMO_USER_ID`,
+        `records[${mismatchIndex}].userId 必须等于当前登录用户`,
         `records[${mismatchIndex}].userId`
       );
     }
+    // 所有认证方式统一为幂等键加 userId 前缀，避免 Cookie / Bearer 切换时重复入库。
+    const batchForUser = {
+      ...parsed.batch,
+      records: parsed.batch.records.map((item) => ({
+        ...item,
+        idempotencyKey: `${request.authUserId}::${item.idempotencyKey}`
+      }))
+    };
     const result = app.db.transaction(() => {
-      const imported = processBatch(app.db, parsed.batch);
+      const imported = processBatch(app.db, batchForUser);
       // 一条批次可能同时产生普通账单、退款/还款和利息记录；按整月重算全部预算，
       // 避免只按 RecordResult 的类别漏掉中性记录或利息记录触发的告警。
       const months = new Set(
@@ -107,7 +122,7 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
           .map((item) => toShanghaiDate(item.occurredAt as string).slice(0, 7))
       );
       for (const month of months) {
-        recalcBudgetsForMonthAll(app.db, app.config.demoUserId, month);
+        recalcBudgetsForMonthAll(app.db, request.authUserId, month);
       }
       return imported;
     })();
@@ -118,8 +133,8 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
     return reply.send(listCategoryItems(app.db));
   });
 
-  app.get('/api/stats/recording-progress', async (_request, reply) => {
-    return reply.send(buildRecordingProgress(app.db, app.config.demoUserId));
+  app.get('/api/stats/recording-progress', async (request, reply) => {
+    return reply.send(buildRecordingProgress(app.db, request.authUserId));
   });
 
   app.get('/api/stats', async (request, reply) => {
@@ -128,7 +143,7 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
     if (breakdownBy !== undefined && breakdownBy !== 'category') {
       invalid('breakdownBy 目前只支持 category');
     }
-    const result = buildStats(app.db, app.config.demoUserId, {
+    const result = buildStats(app.db, request.authUserId, {
       dimension: parseDimension(firstValue(query.dimension)),
       date: firstValue(query.date),
       month: firstValue(query.month),
@@ -177,12 +192,12 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
     if (listQuery.limit !== undefined && !Number.isInteger(listQuery.limit)) {
       invalid('limit 必须是整数');
     }
-    return reply.send(listTransactions(app.db, app.config.demoUserId, listQuery));
+    return reply.send(listTransactions(app.db, request.authUserId, listQuery));
   });
 
   app.get<{ Params: { id: string } }>('/api/transactions/:id/receipt', async (request, reply) => {
     reply.header('Cache-Control', 'private, no-store');
-    const row = findConfirmedReceipt(app.db, request.params.id, app.config.demoUserId);
+    const row = findConfirmedReceipt(app.db, request.params.id, request.authUserId);
     if (!row) throw new AppError('TRANSACTION_NOT_FOUND', 404, '账单不存在', { field: 'id' });
     const image = row.sourceRef ? await options.readUpload(row.sourceRef).catch(() => null) : null;
     if (!image?.ok || image.modality !== 'image' || !receiptMimeTypes.has(image.mimeType)) {
@@ -199,7 +214,7 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
     const result = patchTransaction(
       app.db,
       id,
-      app.config.demoUserId,
+      request.authUserId,
       (request.body ?? {}) as PatchTransactionInput
     );
     return reply.send(result);
@@ -207,21 +222,24 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
 
   app.post('/api/transactions/:id/void', async (request, reply) => {
     const id = (request.params as { id: string }).id;
-    return reply.send(voidTransactionById(app.db, id, app.config.demoUserId));
+    return reply.send(voidTransactionById(app.db, id, request.authUserId));
   });
 
   app.post('/api/categories', async (request, reply) => {
+    requireCategoryAdmin(request);
     const item = createCategory(app.db, (request.body ?? {}) as CreateCategoryInput);
     return reply.status(201).send(item);
   });
 
   app.patch('/api/categories/:id', async (request, reply) => {
+    requireCategoryAdmin(request);
     const id = parseId((request.params as { id?: string }).id);
     const item = updateCategory(app.db, id, (request.body ?? {}) as UpdateCategoryInput);
     return reply.send(item);
   });
 
   app.delete('/api/categories/:id', async (request, reply) => {
+    requireCategoryAdmin(request);
     const id = parseId((request.params as { id?: string }).id);
     deleteCategory(app.db, id);
     return reply.status(204).send();
@@ -234,8 +252,8 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
       invalid('targetCategoryId 必须是正整数');
     }
     const result = app.db.transaction(() => {
-      const moved = reassignCategory(app.db, id, target as number);
-      recalcBudgetsForCategory(app.db, app.config.demoUserId, target as number);
+      const moved = reassignCategory(app.db, id, target as number, request.authUserId);
+      recalcBudgetsForCategory(app.db, request.authUserId, target as number);
       return moved;
     })();
     return reply.send(result);

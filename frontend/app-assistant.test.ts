@@ -6,7 +6,8 @@ import { getCategories, getStats, listTransactions } from './src/api/index';
 import { sendAssistantChat } from './src/api/assistant';
 import { MOCK_CATEGORIES } from './src/mock/data';
 import { mockGetStats } from './src/mock/stats';
-import AssistantView from './src/views/AssistantView.vue';
+import HomeView from './src/views/HomeView.vue';
+import { buildChatHistory, clampChatContent } from './src/composables/useAssistantChat';
 import { allNodes, dispatch, findNode, mountUi, visibleText } from './test-support/app-renderer';
 
 vi.mock('./src/api/index', async importOriginal => ({
@@ -35,6 +36,20 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+it('发送给后端的历史消息按 1000 字符截断', () => {
+  const long = '字'.repeat(1500);
+  expect(clampChatContent(long)).toHaveLength(1000);
+  const emoji = '😀'.repeat(800);
+  const clampedEmoji = clampChatContent(emoji);
+  expect(clampedEmoji.length).toBeLessThanOrEqual(1000);
+  expect(clampedEmoji.endsWith('\uD83D')).toBe(false);
+  const history = buildChatHistory([
+    { id: 'm1', role: 'assistant', kind: 'answer', text: long },
+  ]);
+  expect(history).toHaveLength(1);
+  expect(history[0]!.content).toHaveLength(1000);
+});
+
 it('自然语言查账走 planLedgerQuery：类别走 getStats，商品词走 listTransactions(keyword)', async () => {
   vi.mocked(listTransactions).mockResolvedValue({
     filter: { categoryId: null, from: null, to: null, direction: null, entryType: 'all', keyword: '奶茶' },
@@ -43,13 +58,13 @@ it('自然语言查账走 planLedgerQuery：类别走 getStats，商品词走 li
     page: { limit: 5, hasMore: false, nextCursor: null },
     meta: { unit: 'cent', isEmpty: false },
   });
-  const mounted = mountUi(AssistantView, {});
+  const mounted = mountUi(HomeView, {});
   try {
     const form = allNodes(mounted.root).find(node => node.kind === 'form')!;
     await dispatch(form, 'submit');
     expect(getStats).not.toHaveBeenCalled();
 
-    const input = findNode(mounted.root, 'assistant-input');
+    const input = findNode(mounted.root, 'home-assistant-input');
     await dispatch(input, 'input', '上个月吃饭花了多少？');
     await dispatch(form, 'submit');
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -59,8 +74,8 @@ it('自然语言查账走 planLedgerQuery：类别走 getStats，商品词走 li
     expect(getStats).toHaveBeenCalled();
     expect(visibleText(mounted.root)).toContain('上个月餐饮支出为');
 
-    await dispatch(input, 'input', '这个月买奶茶花了多少钱？');
-    await dispatch(form, 'submit');
+    await dispatch(findNode(mounted.root, 'home-assistant-input'), 'input', '这个月买奶茶花了多少钱？');
+    await dispatch(allNodes(mounted.root).find(node => node.kind === 'form')!, 'submit');
     await new Promise(resolve => setTimeout(resolve, 0));
     await nextTick();
 
@@ -82,7 +97,7 @@ it('快捷问句 Chips 可触发查询，且遇到 401 错误时触发 openAcces
   const Harness = defineComponent({
     setup() {
       provide('openAccessPanel', openAccessPanel);
-      return () => h(AssistantView);
+      return () => h(HomeView);
     },
   });
   const mounted = mountUi(Harness, {});
@@ -126,12 +141,17 @@ it('真实模式（VITE_USE_MOCK=false）走 sendAssistantChat 多轮自由对�
   const Harness = defineComponent({
     setup() {
       provide('openAccessPanel', openAccessPanel);
-      return () => h(AssistantView);
+      return () => h(HomeView);
     },
   });
   const mounted = mountUi(Harness, {});
   try {
-    const input = findNode(mounted.root, 'assistant-input');
+    const captureModeBtn = allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).trim() === '识别记账');
+    const queryModeBtn = allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).trim() === '查账对话');
+    expect(captureModeBtn).toBeDefined();
+    expect(queryModeBtn).toBeDefined();
+
+    const input = findNode(mounted.root, 'home-assistant-input');
     const form = allNodes(mounted.root).find(node => node.kind === 'form')!;
 
     await dispatch(input, 'input', '我最近消费是不是太高了，有没有省钱建议？');
@@ -147,8 +167,8 @@ it('真实模式（VITE_USE_MOCK=false）走 sendAssistantChat 多轮自由对�
     );
     expect(visibleText(mounted.root)).toContain('餐饮占比偏高');
 
-    await dispatch(input, 'input', '顺便帮我记一笔刚买瑞幸 18 元');
-    await dispatch(form, 'submit');
+    await dispatch(findNode(mounted.root, 'home-assistant-input'), 'input', '顺便帮我记一笔刚买瑞幸 18 元');
+    await dispatch(allNodes(mounted.root).find(node => node.kind === 'form')!, 'submit');
     await new Promise(resolve => setTimeout(resolve, 0));
     await nextTick();
 
@@ -163,8 +183,8 @@ it('真实模式（VITE_USE_MOCK=false）走 sendAssistantChat 多轮自由对�
     );
     expect(visibleText(mounted.root)).toContain('前往智能记账核对并提交');
 
-    await dispatch(input, 'input', '再查一下');
-    await dispatch(form, 'submit');
+    await dispatch(findNode(mounted.root, 'home-assistant-input'), 'input', '再查一下');
+    await dispatch(allNodes(mounted.root).find(node => node.kind === 'form')!, 'submit');
     await new Promise(resolve => setTimeout(resolve, 0));
     await nextTick();
 
@@ -175,8 +195,8 @@ it('真实模式（VITE_USE_MOCK=false）走 sendAssistantChat 多轮自由对�
   }
 });
 
-it('AssistantView、AssistantCard 与 api/assistant 满足 <= 185 行及静态安全门禁', () => {
-  for (const rel of ['src/views/AssistantView.vue', 'src/components/AssistantCard.vue', 'src/api/assistant.ts']) {
+it('HomeView、AssistantCard 与 api/assistant 满足 <= 185 行及静态安全门禁', () => {
+  for (const rel of ['src/views/HomeView.vue', 'src/components/AssistantCard.vue', 'src/api/assistant.ts']) {
     const code = readFileSync(join(process.cwd(), rel), 'utf8');
     expect(code.split('\n').length, rel).toBeLessThanOrEqual(185);
     expect(code, rel).not.toContain('fetch(');

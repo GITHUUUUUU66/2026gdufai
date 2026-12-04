@@ -83,8 +83,8 @@ export function renderAndromedaTxFrame(
   const cosP = Math.cos(s.pitch), sinP = Math.sin(s.pitch);
   const focusIdx = s.activeId ? (s.graph.indexById.get(s.activeId) ?? -1) : -1;
   const hasFocus = focusIdx >= 0;
-  const scale = Math.min(s.w, s.h) * (hasFocus ? 0.48 : 0.51) * s.zoom;
-  const cx = s.w * (hasFocus ? 0.46 : 0.5), cy = s.h * (hasFocus ? 0.53 : 0.5);
+  const scale = Math.min(s.w, s.h) * 0.5 * s.zoom;
+  const cx = s.w * 0.5, cy = s.h * 0.5;
 
   drawBackdrop(ctx, s.w, s.h, projectGalaxyPoint(0, 0, 0, cosY, sinY, cosP, sinP, scale, cx, cy), scale, hasFocus);
 

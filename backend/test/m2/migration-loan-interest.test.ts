@@ -153,7 +153,7 @@ describe('迁移 003：贷款利息类别', () => {
     };
     expect(rule.category_id).toBe(14);
 
-    expect(Number(db.pragma('user_version', { simple: true }))).toBe(3);
+    expect(Number(db.pragma('user_version', { simple: true }))).toBe(4);
     db.close();
   });
 

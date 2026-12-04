@@ -94,6 +94,12 @@ if (typeof window !== 'undefined') {
   import.meta.hot?.dispose(() => window.removeEventListener('beforeunload', protectUnresolved));
 }
 
+/** 切换登录账号时清理前一账号残留的未决前草稿。 */
+export function resetCaptureForAccountSwitch(): void {
+  const phase = sharedFlow.snapshot.value.phase;
+  if (phase !== 'empty' && phase !== 'submitting') sharedFlow.discard();
+}
+
 /** 复用会话状态；真实模式必须由应用的可信会话层提供 captureContextKey。 */
 export function useCaptureFlow() {
   sharedFlow.setContextProvider(inject(captureContextKey, null));

@@ -75,7 +75,7 @@ export function createAssistantService(deps: AssistantServiceDeps): AssistantSer
           usedTools.add(call.name);
           const output = await executeAssistantTool(call.name, call.arguments, {
             db: deps.db,
-            userId: deps.userId,
+            userId: request.userId ?? deps.userId,
             sentAt: request.sentAt,
             captureExtractor: deps.captureExtractor,
             collectedDrafts

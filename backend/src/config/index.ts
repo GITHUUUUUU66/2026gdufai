@@ -28,8 +28,27 @@ export interface AppConfig {
   readonly authToken: string | null;
   /** 单用户演示的唯一用户；入站 userId 必须与之一致，读接口不接受 userId。 */
   readonly demoUserId: string;
+  /** 是否开启全站鉴权（默认非 test 环境开启）。 */
+  readonly authRequired?: boolean;
+  /** 是否允许自助注册新用户（默认 true）。 */
+  readonly authAllowRegister?: boolean;
+  /** 会话有效期（秒，默认 7 天）。 */
+  readonly authSessionTtlSec?: number;
+  /** Cookie 是否强制附加 Secure（HTTPS/反代会自动附加）。 */
+  readonly authCookieSecure?: boolean;
+  /** 可选启动期预设管理员用户名。 */
+  readonly authAdminUsername?: string | null;
+  /** 可选启动期预设管理员明文密码（仅未配置 hash 时使用）。 */
+  readonly authAdminPassword?: string | null;
+  /** 可选启动期预设管理员 scrypt 哈希。 */
+  readonly authAdminPasswordHash?: string | null;
   /** 外部 AI 服务端点配置；测试构造最小 AppConfig 时可省略。 */
   readonly ai?: AiConfig;
+}
+
+function readOptionalTrimmed(value: string | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
 }
 
 function readPositiveInt(value: string | undefined, fallback: number, name: string): number {
@@ -50,13 +69,33 @@ function readPositiveInt(value: string | undefined, fallback: number, name: stri
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const authToken = env.APP_AUTH_TOKEN;
   const demoUserId = env.DEMO_USER_ID?.trim();
+  const nodeEnv = env.NODE_ENV ?? 'development';
+  const authRequired =
+    env.AUTH_REQUIRED === 'true'
+      ? true
+      : env.AUTH_REQUIRED === 'false'
+        ? false
+        : nodeEnv !== 'test';
+  const authAllowRegister =
+    env.AUTH_ALLOW_REGISTER === 'true'
+      ? true
+      : env.AUTH_ALLOW_REGISTER === 'false'
+        ? false
+        : nodeEnv !== 'production';
   return {
     port: readPositiveInt(env.PORT, 3000, 'PORT'),
-    nodeEnv: env.NODE_ENV ?? 'development',
+    nodeEnv,
     databasePath: resolve(env.DATABASE_PATH ?? './data/app.db'),
     uploadDir: resolve(env.UPLOAD_DIR ?? './uploads'),
     authToken: authToken && authToken !== 'change-me' ? authToken : null,
     demoUserId: demoUserId !== undefined && demoUserId !== '' ? demoUserId : 'u_001',
+    authRequired,
+    authAllowRegister,
+    authSessionTtlSec: readPositiveInt(env.AUTH_SESSION_TTL_SEC, 7 * 24 * 3600, 'AUTH_SESSION_TTL_SEC'),
+    authCookieSecure: env.AUTH_COOKIE_SECURE === 'true',
+    authAdminUsername: readOptionalTrimmed(env.AUTH_ADMIN_USERNAME),
+    authAdminPassword: readOptionalTrimmed(env.AUTH_ADMIN_PASSWORD),
+    authAdminPasswordHash: readOptionalTrimmed(env.AUTH_ADMIN_PASSWORD_HASH),
     ai: loadAiConfig(env)
   };
 }

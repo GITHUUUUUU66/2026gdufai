@@ -15,16 +15,16 @@ function firstValue(value: unknown): string | undefined {
 export async function registerBudgetRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/budgets', async (request, reply) => {
     const query = request.query as Record<string, unknown>;
-    return reply.send(listBudgets(app.db, app.config.demoUserId, firstValue(query.month)));
+    return reply.send(listBudgets(app.db, request.authUserId, firstValue(query.month)));
   });
 
   app.put('/api/budgets', async (request, reply) => {
-    return reply.send(upsertBudget(app.db, app.config.demoUserId, request.body));
+    return reply.send(upsertBudget(app.db, request.authUserId, request.body));
   });
 
   app.delete('/api/budgets/:id', async (request, reply) => {
     const params = request.params as { id?: string };
-    removeBudget(app.db, app.config.demoUserId, params.id);
+    removeBudget(app.db, request.authUserId, params.id);
     return reply.status(204).send();
   });
 }

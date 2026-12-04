@@ -7,6 +7,15 @@ import {
   registerAssistantRoutes,
   type AssistantResponsesClient
 } from './modules/assistant/index.ts';
+import {
+  authenticateRequest,
+  createAuthRateLimiter,
+  registerAuthRoutes,
+  type AuthMethod,
+  type AuthRateLimiter,
+  type AuthRole,
+  type AuthUserView
+} from './modules/auth/index.ts';
 import { registerBudgetRoutes } from './modules/budget/routes.ts';
 import {
   createCaptureExtractor,
@@ -25,12 +34,60 @@ export interface AppDeps {
   readonly captureExtractor?: CaptureExtractor;
   /** 可选注入的 AI 对话 Responses 客户端；测试可通过 `app.inject` 传入 stub。 */
   readonly assistantClient?: AssistantResponsesClient;
+  /** 可选注入的认证限流器；默认使用进程内滑窗限流。 */
+  readonly rateLimiter?: AuthRateLimiter;
 }
 
 declare module 'fastify' {
   interface FastifyInstance {
     db: Db;
     config: AppConfig;
+  }
+  interface FastifyRequest {
+    authUserId: string;
+    authMethod: AuthMethod | null;
+    authSessionId: string | null;
+    authRole: AuthRole;
+    authUser: AuthUserView | null;
+  }
+}
+
+const PUBLIC_AUTH_ROUTES = new Set([
+  'GET /api/auth/status',
+  'POST /api/auth/login',
+  'POST /api/auth/register',
+  'POST /api/auth/logout'
+]);
+
+function verifySameOriginForCookieMutation(
+  headers: Record<string, string | string[] | undefined>,
+  method: string
+): void {
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+    return;
+  }
+  const originHeader = headers.origin;
+  if (typeof originHeader !== 'string' || originHeader === '') {
+    return;
+  }
+  const forwardedHost = headers['x-forwarded-host'];
+  const rawHost =
+    typeof forwardedHost === 'string'
+      ? forwardedHost.split(',')[0]?.trim()
+      : Array.isArray(forwardedHost)
+        ? forwardedHost[0]?.trim()
+        : typeof headers.host === 'string'
+          ? headers.host.trim()
+          : '';
+  const expectedHost = rawHost?.toLowerCase();
+  let originHost = '';
+  try {
+    originHost = new URL(originHeader).host.toLowerCase();
+  } catch {
+    originHost = '';
+  }
+  if (!originHost || !expectedHost || originHost !== expectedHost) {
+    throw new AppError('FORBIDDEN', 403, '跨站写请求被拒绝');
   }
 }
 
@@ -47,6 +104,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.decorate('config', deps.config);
 
   const aiConfig = deps.config.ai ?? loadAiConfig({});
+  const rateLimiter = deps.rateLimiter ?? createAuthRateLimiter();
   const captureExtractor =
     deps.captureExtractor ??
     createCaptureExtractor({
@@ -60,16 +118,48 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     captureExtractor
   });
 
-  // 鉴权：APP_AUTH_TOKEN 已配置时，所有 /api/* 请求必须携带 Bearer Token。
+  // 鉴权：支持 SQLite auth_sessions HttpOnly Cookie 与兼容 Bearer Token，放行非 API 与未知路由 404。
   app.addHook('onRequest', async (request) => {
-    if (deps.config.authToken === null || !request.url.startsWith('/api/')) {
+    request.authUserId = deps.config.demoUserId;
+    request.authMethod = null;
+    request.authSessionId = null;
+    request.authRole = 'admin';
+    request.authUser = null;
+
+    const routeUrl = request.routeOptions?.url;
+    if (!request.url.startsWith('/api/') || !routeUrl || !routeUrl.startsWith('/api/')) {
       return;
     }
-    if (request.headers.authorization !== `Bearer ${deps.config.authToken}`) {
-      throw new AppError('UNAUTHORIZED', 401, '缺少或错误的鉴权头');
+
+    const auth = authenticateRequest(deps.db, deps.config, request.headers);
+    if (auth.authenticated && auth.user) {
+      request.authUserId = auth.user.id;
+      request.authMethod = auth.method;
+      request.authSessionId = auth.sessionId;
+      request.authRole = auth.user.role;
+      request.authUser = auth.user;
+    }
+
+    if (auth.method === 'cookie') {
+      verifySameOriginForCookieMutation(request.headers, request.method);
+    }
+
+    if (PUBLIC_AUTH_ROUTES.has(`${request.method} ${routeUrl}`)) {
+      return;
+    }
+
+    const requireAuth = deps.config.authRequired === true || deps.config.authToken !== null;
+    if (!auth.authenticated) {
+      if (requireAuth) {
+        throw new AppError('UNAUTHORIZED', 401, '缺少或无效的登录会话与鉴权头');
+      }
+      request.authMethod = 'open';
+      request.authUserId = deps.config.demoUserId;
+      request.authRole = 'admin';
     }
   });
 
+  void app.register(registerAuthRoutes, { rateLimiter });
   void app.register(registerLedgerRoutes, { readUpload: (sourceRef: string) => readCaptureUpload(deps.config.uploadDir, sourceRef) });
   void app.register(registerBudgetRoutes);
   void app.register(registerCaptureRoutes, { extractor: captureExtractor });

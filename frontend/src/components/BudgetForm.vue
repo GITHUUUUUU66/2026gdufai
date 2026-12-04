@@ -2,80 +2,81 @@
 import { computed, inject, ref, watch } from 'vue';
 import { putBudget } from '../api/index';
 import type { BudgetItem, CategoryItem } from '../types/contract';
+import { yuanToCents } from '../utils/money';
 
-const props = defineProps<{
-  month: string;
-  categories: CategoryItem[];
-  editing: BudgetItem | null;
-}>();
-
+const props = defineProps<{ month: string; categories: CategoryItem[]; editing: BudgetItem | null }>();
 const emit = defineEmits<{ saved: []; cancel: [] }>();
 const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
 
 const formScope = ref<'total' | 'category'>('total');
 const formCategoryId = ref<number | null>(null);
 const formAmountYuan = ref('');
-const formThresholds = ref('80,100');
+const earlyEnabled = ref(true);
+const earlyInput = ref('80');
+const fullEnabled = ref(true);
+const fullInput = ref('100');
+const extraThresholds = ref<number[]>([]);
 const saving = ref(false);
 const actionError = ref<string | null>(null);
 
-const expenseCategories = computed(() =>
-  props.categories.filter(category => category.kind === 'expense' && category.isActive),
+const expenseCategories = computed(() => props.categories.filter(c => c.kind === 'expense' && c.isActive));
+
+function validateThreshold(enabled: boolean, raw: string): { valid: boolean; value: number | null; error: string | null } {
+  if (!enabled) return { valid: true, value: null, error: null };
+  const text = raw.trim().replace(/[%％]$/, '');
+  if (!/^\d+$/.test(text)) return { valid: false, value: null, error: '阈值须为 0–200 的整数' };
+  const n = Number(text);
+  if (!Number.isSafeInteger(n) || n < 0 || n > 200) return { valid: false, value: null, error: '阈值必须在 0–200 之间' };
+  return { valid: true, value: n, error: null };
+}
+
+const earlyCheck = computed(() => validateThreshold(earlyEnabled.value, String(earlyInput.value ?? '')));
+const fullCheck = computed(() => validateThreshold(fullEnabled.value, String(fullInput.value ?? '')));
+const amountError = computed(() => {
+  const raw = String(formAmountYuan.value ?? '').trim();
+  if (!raw) return null;
+  if (!/^\d+(?:\.\d{1,2})?$/.test(raw)) return '预算金额请填写最多两位小数的正数';
+  const cents = yuanToCents(raw);
+  return cents === null || cents <= 0 ? '请输入大于 0 的预算金额' : null;
+});
+const thresholdError = computed(() => earlyCheck.value.error ?? fullCheck.value.error);
+const hasZeroHint = computed(() =>
+  (earlyEnabled.value && earlyCheck.value.value === 0) || (fullEnabled.value && fullCheck.value.value === 0),
 );
-
-function parseThresholds(raw: string): number[] | null {
-  const text = raw.trim();
-  if (text === '') return [];
-  const values = text.split(/[,，]/).map(part => part.trim()).filter(Boolean)
-    .map(part => Number(part.replace(/[%％]$/, '')));
-  const unique = [...new Set(values)];
-  if (unique.some(value => !Number.isSafeInteger(value) || value < 1 || value > 200) || unique.length > 5) return null;
-  return unique.sort((a, b) => a - b);
-}
-
-const hasThreshold = (pct: number) => (parseThresholds(formThresholds.value) ?? []).includes(pct);
-function toggleThreshold(pct: number, checked: boolean): void {
-  const current = parseThresholds(formThresholds.value) ?? [];
-  const next = checked ? [...new Set([...current, pct])].sort((a, b) => a - b) : current.filter(v => v !== pct);
-  formThresholds.value = next.join(',');
-}
+const canSubmit = computed(() => {
+  const raw = String(formAmountYuan.value ?? '').trim();
+  const cents = yuanToCents(raw);
+  if (!raw || amountError.value || cents === null || cents <= 0) return false;
+  if (!earlyCheck.value.valid || !fullCheck.value.valid) return false;
+  return formScope.value !== 'category' || formCategoryId.value !== null;
+});
 
 function resetForm(): void {
-  formScope.value = 'total';
-  formCategoryId.value = expenseCategories.value[0]?.id ?? null;
-  formAmountYuan.value = '';
-  formThresholds.value = '80,100';
-  actionError.value = null;
+  formScope.value = 'total'; formCategoryId.value = expenseCategories.value[0]?.id ?? null; formAmountYuan.value = '';
+  earlyEnabled.value = true; earlyInput.value = '80'; fullEnabled.value = true; fullInput.value = '100';
+  extraThresholds.value = []; actionError.value = null;
 }
 
 async function submit(): Promise<void> {
   if (saving.value) return;
   actionError.value = null;
-  const amount = Number(formAmountYuan.value);
-  if (!Number.isFinite(amount) || amount <= 0) { actionError.value = '请输入大于 0 的预算金额'; return; }
-  const amountCents = Math.round(amount * 100);
-  if (amountCents <= 0) { actionError.value = '金额精度不足以形成有效预算'; return; }
-  const thresholds = parseThresholds(formThresholds.value);
-  if (thresholds === null) { actionError.value = '告警阈值须为 1–200 的整数，最多 5 个'; return; }
+  if (amountError.value) { actionError.value = amountError.value; return; }
+  const cents = yuanToCents(String(formAmountYuan.value ?? '').trim());
+  if (cents === null || cents <= 0) { actionError.value = '请输入大于 0 的预算金额'; return; }
+  if (thresholdError.value) { actionError.value = thresholdError.value; return; }
   if (formScope.value === 'category' && formCategoryId.value === null) { actionError.value = '请选择类别预算的类别'; return; }
-
+  const rawList = [...extraThresholds.value];
+  if (earlyCheck.value.value !== null && earlyCheck.value.value > 0) rawList.push(earlyCheck.value.value);
+  if (fullCheck.value.value !== null && fullCheck.value.value > 0) rawList.push(fullCheck.value.value);
+  const alertThresholds = [...new Set(rawList.filter(v => v >= 1 && v <= 200))].sort((a, b) => a - b).slice(0, 5);
   saving.value = true;
   try {
-    await putBudget({
-      month: props.month,
-      scope: formScope.value,
-      categoryId: formScope.value === 'total' ? null : formCategoryId.value,
-      amountCents,
-      alertThresholds: thresholds,
-    });
-    resetForm();
-    emit('saved');
+    await putBudget({ month: props.month, scope: formScope.value, categoryId: formScope.value === 'total' ? null : formCategoryId.value, amountCents: cents, alertThresholds });
+    resetForm(); emit('saved');
   } catch (err: unknown) {
     if ((err as { code?: unknown })?.code === 'UNAUTHORIZED') openAccessPanel();
     actionError.value = err instanceof Error ? err.message : '保存预算失败';
-  } finally {
-    saving.value = false;
-  }
+  } finally { saving.value = false; }
 }
 
 function cancel(): void { resetForm(); emit('cancel'); }
@@ -85,7 +86,26 @@ watch(() => props.editing, (budget) => {
   formScope.value = budget.scope;
   formCategoryId.value = budget.category?.id ?? expenseCategories.value[0]?.id ?? null;
   formAmountYuan.value = (budget.amountCents / 100).toFixed(2);
-  formThresholds.value = budget.alertThresholds.join(',');
+  const sorted = [...budget.alertThresholds].sort((a, b) => a - b);
+  if (sorted.length === 0) {
+    earlyEnabled.value = false; earlyInput.value = '80';
+    fullEnabled.value = false; fullInput.value = '100';
+    extraThresholds.value = [];
+  } else {
+    const under100 = sorted.filter(v => v < 100);
+    const has100 = sorted.includes(100);
+    const over100 = sorted.filter(v => v > 100);
+    if (under100.length > 0) {
+      earlyEnabled.value = true; earlyInput.value = String(under100[0]);
+      if (has100) { fullEnabled.value = true; fullInput.value = '100'; extraThresholds.value = [...under100.slice(1), ...over100]; }
+      else if (under100.length >= 2) { fullEnabled.value = true; fullInput.value = String(under100[1]); extraThresholds.value = [...under100.slice(2), ...over100]; }
+      else { fullEnabled.value = false; fullInput.value = '100'; extraThresholds.value = over100; }
+    } else {
+      earlyEnabled.value = false; earlyInput.value = '80';
+      fullEnabled.value = has100; fullInput.value = '100';
+      extraThresholds.value = over100;
+    }
+  }
   actionError.value = null;
 }, { immediate: true });
 
@@ -101,8 +121,7 @@ watch(() => props.categories, () => {
       <label class="field">
         <span>类型</span>
         <select id="budget-scope" v-model="formScope" :disabled="editing !== null">
-          <option value="total">月度总预算</option>
-          <option value="category">类别预算</option>
+          <option value="total">月度总预算</option><option value="category">类别预算</option>
         </select>
       </label>
       <label v-if="formScope === 'category'" class="field">
@@ -117,49 +136,57 @@ watch(() => props.categories, () => {
       </label>
     </div>
 
-    <div class="switch-row">
-      <label class="switch-label">
-        <input type="checkbox" role="switch" :checked="hasThreshold(80)" @change="toggleThreshold(80, ($event.target as HTMLInputElement).checked)" />
-        <span>80% 提前提醒</span>
-      </label>
-      <label class="switch-label">
-        <input type="checkbox" role="switch" :checked="hasThreshold(100)" @change="toggleThreshold(100, ($event.target as HTMLInputElement).checked)" />
-        <span>100% 用完提醒</span>
-      </label>
+    <div class="threshold-rows">
+      <div class="threshold-row">
+        <label class="switch-label">
+          <input id="budget-early-toggle" v-model="earlyEnabled" type="checkbox" role="switch" />
+          <span>提前提醒阈值</span>
+        </label>
+        <div class="pct-input-wrap">
+          <input id="budget-early-threshold" v-model="earlyInput" type="number" min="0" max="200" step="1" :disabled="!earlyEnabled" aria-label="提前提醒阈值百分比" />
+          <span>%</span>
+        </div>
+      </div>
+      <div class="threshold-row">
+        <label class="switch-label">
+          <input id="budget-full-toggle" v-model="fullEnabled" type="checkbox" role="switch" />
+          <span>用完提醒阈值</span>
+        </label>
+        <div class="pct-input-wrap">
+          <input id="budget-full-threshold" v-model="fullInput" type="number" min="0" max="200" step="1" :disabled="!fullEnabled" aria-label="用完提醒阈值百分比" />
+          <span>%</span>
+        </div>
+      </div>
+      <p v-if="extraThresholds.length > 0" class="field-help">已保留历史附加阈值：{{ extraThresholds.map(v => `${v}%`).join(' / ') }}</p>
+      <p v-if="hasZeroHint" class="field-help">0% 表示关闭该项提醒；输入范围为 0–200 整数。</p>
+      <p v-else class="field-help">支持直接修改 0–200 整数；取消勾选或设为 0 可关闭对应提醒。</p>
     </div>
 
-    <details class="threshold-details">
-      <summary>自定义告警阈值（按需展开）</summary>
-      <label class="field">
-        <span>提醒阈值（%）</span>
-        <input id="budget-thresholds" v-model="formThresholds" type="text" aria-describedby="budget-threshold-help" />
-      </label>
-      <p id="budget-threshold-help" class="field-help">多档用逗号分隔，留空关闭提醒。</p>
-    </details>
-
-    <p v-if="actionError" class="form-error" role="alert">{{ actionError }}</p>
+    <p v-if="amountError || thresholdError || actionError" class="form-error" role="alert">{{ amountError ?? thresholdError ?? actionError }}</p>
     <div class="form-actions">
-      <button type="submit" class="btn btn-primary" :disabled="saving">{{ saving ? '保存中…' : editing === null ? '新增预算' : '保存修改' }}</button>
+      <button type="submit" class="btn btn-primary" :disabled="saving || !canSubmit">{{ saving ? '保存中…' : editing === null ? '新增预算' : '保存修改' }}</button>
       <button type="button" class="btn" :disabled="saving" @click="cancel">取消</button>
     </div>
   </form>
 </template>
 
 <style scoped>
-.budget-form { display: flex; flex-direction: column; gap: var(--space-3); }
+.budget-form { display: flex; flex-direction: column; gap: var(--space-3); color: var(--color-text); }
 .form-title { margin: 0; font-size: var(--text-lg); }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--space-3); }
 .field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); }
-.field input, .field select { min-height: var(--size-touch); min-width: 0; padding: var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); font-family: inherit; font-size: var(--text-base); background: var(--color-surface); }
-.switch-row { display: flex; flex-wrap: wrap; gap: var(--space-3); }
-.switch-label { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--size-touch); font-size: var(--text-sm); cursor: pointer; }
-.switch-label input { width: 1.25rem; height: 1.25rem; accent-color: var(--color-primary); }
-.threshold-details { border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
-.threshold-details summary { cursor: pointer; min-height: var(--size-touch); display: flex; align-items: center; font-size: var(--text-sm); }
-.field-help { margin: var(--space-2) 0 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+.field input, .field select { min-height: var(--size-touch); min-width: 0; padding: var(--space-2); border: var(--border-width) solid rgba(244, 242, 255, 0.16); border-radius: var(--radius-sm); font-family: inherit; font-size: var(--text-base); background: var(--color-input-bg); color: var(--color-text); }
+.threshold-rows { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); border: var(--border-width) solid var(--color-border); background: rgba(255, 255, 255, 0.02); }
+.threshold-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.switch-label { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 36px; font-size: var(--text-sm); cursor: pointer; }
+.switch-label input { width: 1.2rem; height: 1.2rem; accent-color: var(--color-primary); }
+.pct-input-wrap { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--cosmos-slate); }
+.pct-input-wrap input { width: 5.2rem; min-height: 36px; padding: 4px 8px; border-radius: var(--radius-sm); border: var(--border-width) solid rgba(244, 242, 255, 0.16); background: var(--color-input-bg); color: var(--color-text); font: inherit; text-align: right; }
+.pct-input-wrap input:disabled { opacity: 0.45; }
+.field-help { margin: 2px 0 0; color: var(--color-text-muted); font-size: var(--text-xs); }
 .form-error { margin: 0; color: var(--color-danger); font-size: var(--text-sm); }
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
-.btn { min-height: var(--size-touch); padding: var(--space-2) var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.btn { min-height: var(--size-touch); padding: var(--space-2) var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: rgba(255, 255, 255, 0.05); color: var(--color-text); font: inherit; font-size: var(--text-sm); cursor: pointer; }
 .btn-primary { background: var(--color-primary); color: var(--color-primary-contrast); border-color: var(--color-primary); font-weight: 600; }
-.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
 </style>

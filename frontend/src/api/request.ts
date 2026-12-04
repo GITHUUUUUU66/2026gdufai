@@ -66,6 +66,7 @@ export async function request<T>(path: string, config: RequestConfig = {}): Prom
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${path}`, {
+      credentials: init.credentials ?? 'same-origin',
       ...init,
       headers,
     });

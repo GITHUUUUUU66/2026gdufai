@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { TransactionItem } from '../../types/contract';
+import { formatMerchantDisplay } from '../../utils/merchant';
 import { formatCents } from '../../utils/money';
 import type { HudAnchor } from '../cosmos/andromeda-tx-data';
 import { createAndromedaTxEngine, type AndromedaTxController } from '../cosmos/andromeda-tx-engine';
@@ -112,7 +113,7 @@ onBeforeUnmount(() => {
         </span>
         <span class="pod-rel">关联星群 {{ relatedCount }} 笔</span>
       </div>
-      <div class="pod-title">{{ activeTx.merchant ?? '未命名账单' }}</div>
+      <div class="pod-title">{{ formatMerchantDisplay(activeTx).label }}</div>
       <div class="pod-meta">
         <span>{{ activeTx.occurredDate }}</span>
         <strong class="pod-amt">{{ formatTxAmount(activeTx) }}</strong>
@@ -135,7 +136,7 @@ onBeforeUnmount(() => {
 .pill-btn.is-accent { background: rgba(165, 180, 252, 0.22); border-color: var(--cosmos-periwinkle); }
 .hud-stars { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
 .hud-star-pill { position: absolute; top: 0; left: 0; margin: -13px 0 0 14px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: var(--radius-pill); border: var(--border-width) solid rgba(244, 242, 255, 0.22); background: rgba(7, 5, 16, 0.78); backdrop-filter: blur(8px); color: var(--cosmos-lunar); font: inherit; font-size: 11px; white-space: nowrap; cursor: pointer; pointer-events: auto; box-shadow: 0 6px 18px rgba(5, 3, 10, 0.55); transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease; }
-.hud-star-pill.is-focus { margin: -30px 0 0 -18px; border-color: var(--cosmos-ice); background: rgba(49, 46, 129, 0.88); }
+.hud-star-pill.is-focus { margin: -36px 0 0 -14px; border-color: var(--cosmos-ice); background: rgba(49, 46, 129, 0.88); pointer-events: none; }
 .hud-star-pill.is-match { margin: 8px 0 0 14px; border-color: var(--color-warning); }
 .star-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
 .star-label { max-width: 8.5em; overflow: hidden; text-overflow: ellipsis; }

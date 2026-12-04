@@ -3,6 +3,10 @@
   --color-bg: #05030a;
   --color-surface: rgba(255, 255, 255, 0.03);
   --color-surface-muted: rgba(165, 180, 252, 0.08);
+  --color-modal-bg: rgba(11, 9, 24, 0.96);
+  --color-modal-backdrop: rgba(3, 2, 8, 0.76);
+  --color-input-bg: rgba(16, 13, 34, 0.94);
+  --color-sidebar-bg: rgba(8, 6, 18, 0.86);
   --color-text: #f4f2ff;
   --color-text-muted: #9e95b8;
   --color-border: rgba(244, 242, 255, 0.1);
@@ -134,6 +138,36 @@ body {
   background-color: var(--color-bg);
   line-height: 1.5;
   overflow-x: hidden;
+}
+
+select option,
+select optgroup {
+  background-color: #100d22;
+  color: #f4f2ff;
+}
+
+input[type="date"],
+input[type="month"],
+input[type="datetime-local"] {
+  color-scheme: dark;
+  max-width: 100%;
+  min-width: 0;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="month"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.88) hue-rotate(190deg);
+  cursor: pointer;
+}
+
+@media (max-width: 767px) {
+  input[type="date"],
+  input[type="month"],
+  input[type="datetime-local"] {
+    font-size: max(16px, var(--text-base));
+    min-height: var(--size-touch);
+  }
 }
 
 :where(a, button, input, select, textarea, summary):focus-visible {

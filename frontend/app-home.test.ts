@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('首页展示品牌、简介、唯一主 CTA、4 格时钟真链接并零请求渲染', async () => {
+it('首页采用 ChatGPT 工作台布局、保留 3D 星空背景并零请求渲染，左侧边栏含 4 个真实业务入口', async () => {
   const fetchSpy = vi.fn();
   vi.stubGlobal('fetch', fetchSpy);
 
@@ -16,26 +16,22 @@ it('首页展示品牌、简介、唯一主 CTA、4 格时钟真链接并零请�
   try {
     const text = visibleText(mounted.root);
     expect(text).toContain('其喵理财助手');
-    expect(text).toContain('一句话、一张小票，记清每一笔。');
+    expect(text).toContain('今天想记一笔，还是查查账单？');
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    const primaryCtas = allNodes(mounted.root).filter(
-      node => typeof node.props.class === 'string' && node.props.class.split(/\s+/).includes('btn-primary'),
-    );
-    expect(primaryCtas).toHaveLength(1);
-    expect(visibleText(primaryCtas[0]!)).toContain('开始记账');
+    // 保留 HomeCosmos 3D 星空底层与暂停星空动效开关
+    expect(allNodes(mounted.root).some(n => n.kind === 'canvas' && n.props.class === 'cosmos-canvas')).toBe(true);
+    expect(text).toContain('暂停星空动效');
 
-    const clockNav = allNodes(mounted.root).find(node => node.kind === 'nav' && node.props['aria-label'] === '功能入口')!;
-    expect(clockNav).toBeDefined();
-    const listItems = allNodes(clockNav).filter(node => node.kind === 'li');
-    expect(listItems).toHaveLength(4);
+    // ChatGPT 居中复合输入框存在（支持上传、语音、输入）
+    expect(allNodes(mounted.root).some(n => n.props.id === 'home-assistant-input')).toBe(true);
 
-    const links = allNodes(clockNav).filter(node => node.kind === 'a');
+    // 左侧边栏功能入口包含 4 个业务子页真实路由链接
+    const nav = allNodes(mounted.root).find(node => node.kind === 'nav' && node.props['aria-label'] === '功能入口')!;
+    expect(nav).toBeDefined();
+    const links = allNodes(nav).filter(node => node.kind === 'a' && !String(node.props.href ?? node.props.to).includes('assistant'));
     expect(links).toHaveLength(4);
-    const hrefs = links.map(link => link.props.href ?? link.props.to);
-    expect(hrefs).toEqual(['/capture', '/transactions', '/stats', '/budget']);
-    expect(hrefs).not.toContain('/');
-    expect(hrefs).not.toContain('/assistant');
+    expect(links.map(link => link.props.href ?? link.props.to)).toEqual(['/capture', '/transactions', '/stats', '/budget']);
 
     await dispatch(links[1]!, 'click');
     await nextTick();
@@ -45,8 +41,8 @@ it('首页展示品牌、简介、唯一主 CTA、4 格时钟真链接并零请�
   }
 });
 
-it('HomeView 与 HomeClockNav 满足 <= 185 行及零外链/canvas/fetch 静态门禁', () => {
-  for (const rel of ['src/views/HomeView.vue', 'src/components/HomeClockNav.vue']) {
+it('HomeView 与 ChatSidebar 满足 <= 185 行及零外链/canvas/fetch 静态门禁', () => {
+  for (const rel of ['src/views/HomeView.vue', 'src/components/chat/ChatSidebar.vue']) {
     const code = readFileSync(join(process.cwd(), rel), 'utf8');
     expect(code.split('\n').length, rel).toBeLessThanOrEqual(185);
     expect(code, rel).not.toContain('fetch(');

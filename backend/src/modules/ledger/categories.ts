@@ -250,7 +250,12 @@ export interface ReassignResult {
   readonly movedRules: number;
 }
 
-export function reassignCategory(db: Db, sourceId: number, targetId: number): ReassignResult {
+export function reassignCategory(
+  db: Db,
+  sourceId: number,
+  targetId: number,
+  userId?: string
+): ReassignResult {
   return db.transaction(() => {
     const source = findCategory(db, sourceId);
     if (source === null) {
@@ -274,24 +279,42 @@ export function reassignCategory(db: Db, sourceId: number, targetId: number): Re
       return { targetCategoryId: target.id, movedTransactions: 0, movedBudgets: 0, movedRules: 0 };
     }
 
-    const mismatch = db
-      .prepare('SELECT COUNT(*) AS total FROM transactions WHERE category_id = ? AND direction <> ?')
-      .get(source.id, target.kind) as { total: number };
+    const mismatch = (
+      userId
+        ? db
+            .prepare('SELECT COUNT(*) AS total FROM transactions WHERE category_id = ? AND direction <> ? AND user_id = ?')
+            .get(source.id, target.kind, userId)
+        : db
+            .prepare('SELECT COUNT(*) AS total FROM transactions WHERE category_id = ? AND direction <> ?')
+            .get(source.id, target.kind)
+    ) as { total: number };
     if (mismatch.total > 0) {
       throw new AppError('CATEGORY_KIND_MISMATCH', 409, '目标类别方向与已有账单不一致', {
         field: 'targetCategoryId'
       });
     }
 
-    const conflict = db
-      .prepare(
-        `SELECT s.id AS sourceBudgetId, t.id AS targetBudgetId, s.month
-           FROM budgets s
-           JOIN budgets t ON t.user_id = s.user_id AND t.month = s.month AND t.category_id = ?
-          WHERE s.category_id = ?
-          LIMIT 1`
-      )
-      .get(target.id, source.id) as
+    const conflict = (
+      userId
+        ? db
+            .prepare(
+              `SELECT s.id AS sourceBudgetId, t.id AS targetBudgetId, s.month
+                 FROM budgets s
+                 JOIN budgets t ON t.user_id = s.user_id AND t.month = s.month AND t.category_id = ?
+                WHERE s.category_id = ? AND s.user_id = ?
+                LIMIT 1`
+            )
+            .get(target.id, source.id, userId)
+        : db
+            .prepare(
+              `SELECT s.id AS sourceBudgetId, t.id AS targetBudgetId, s.month
+                 FROM budgets s
+                 JOIN budgets t ON t.user_id = s.user_id AND t.month = s.month AND t.category_id = ?
+                WHERE s.category_id = ?
+                LIMIT 1`
+            )
+            .get(target.id, source.id)
+    ) as
       | { sourceBudgetId: number; targetBudgetId: number; month: string }
       | undefined;
     if (conflict !== undefined) {
@@ -305,15 +328,31 @@ export function reassignCategory(db: Db, sourceId: number, targetId: number): Re
       });
     }
 
-    const transactions = db
-      .prepare('UPDATE transactions SET category_id = ? WHERE category_id = ?')
-      .run(target.id, source.id);
-    const budgets = db
-      .prepare('UPDATE budgets SET category_id = ? WHERE category_id = ?')
-      .run(target.id, source.id);
-    const rules = db
-      .prepare('SELECT id, user_id, pattern, hit_count FROM user_category_rules WHERE category_id = ?')
-      .all(source.id) as Array<{ id: number; user_id: string; pattern: string; hit_count: number }>;
+    const transactions = userId
+      ? db
+          .prepare('UPDATE transactions SET category_id = ? WHERE category_id = ? AND user_id = ?')
+          .run(target.id, source.id, userId)
+      : db
+          .prepare('UPDATE transactions SET category_id = ? WHERE category_id = ?')
+          .run(target.id, source.id);
+    const budgets = userId
+      ? db
+          .prepare('UPDATE budgets SET category_id = ? WHERE category_id = ? AND user_id = ?')
+          .run(target.id, source.id, userId)
+      : db
+          .prepare('UPDATE budgets SET category_id = ? WHERE category_id = ?')
+          .run(target.id, source.id);
+    const rules = (
+      userId
+        ? db
+            .prepare(
+              'SELECT id, user_id, pattern, hit_count FROM user_category_rules WHERE category_id = ? AND user_id = ?'
+            )
+            .all(source.id, userId)
+        : db
+            .prepare('SELECT id, user_id, pattern, hit_count FROM user_category_rules WHERE category_id = ?')
+            .all(source.id)
+    ) as Array<{ id: number; user_id: string; pattern: string; hit_count: number }>;
     for (const rule of rules) {
       const existing = db
         .prepare('SELECT id FROM user_category_rules WHERE user_id = ? AND pattern = ? AND id <> ?')

@@ -1,4 +1,5 @@
 import type { TransactionItem } from '../../types/contract';
+import { formatMerchantDisplay } from '../../utils/merchant';
 import { formatCents } from '../../utils/money';
 import { makeRng } from './starfield-data';
 
@@ -110,7 +111,7 @@ export function buildTxStarGraph(items: readonly TransactionItem[]): TxStarGraph
     const sign = tx.direction === 'income' ? '+' : '-';
     indexById.set(tx.id, i);
     nodes.push({
-      id: tx.id, label: tx.merchant ?? '未命名账单',
+      id: tx.id, label: formatMerchantDisplay(tx).label,
       categoryName: tx.category?.name ?? '未分类',
       amountText: `${sign}${formatCents(tx.amountCents)}`,
       date: tx.occurredDate, direction: tx.direction, entryType,
