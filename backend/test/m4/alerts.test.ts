@@ -90,7 +90,7 @@ describe('预算阈值告警', () => {
     expect(listBudgetAlerts(db, id)).toEqual([]);
 
     insertTransaction({ amountCents: 3000 });
-    recalcBudgetForTransaction(db, 'u_001', '2026-11-16', 1);
+    recalcBudgetForTransaction(db, 'u_001', '2026-11-16', 1, false);
     expect(listBudgetAlerts(db, id)).toEqual([{ threshold: 80, spent_cents: 8000 }]);
   });
 
@@ -108,7 +108,7 @@ describe('预算阈值告警', () => {
     expect(created.body.alertThresholds).toEqual([]);
     expect(listBudgetAlerts(db, id)).toEqual([]);
 
-    recalcBudgetForTransaction(db, 'u_001', '2026-11-16', 1);
+    recalcBudgetForTransaction(db, 'u_001', '2026-11-16', 1, false);
     expect(listBudgetAlerts(db, id)).toEqual([]);
   });
 
@@ -138,8 +138,8 @@ describe('预算阈值告警', () => {
       alertThresholds: [80, 100]
     });
     const id = budgetId(created);
-    recalcBudgetForTransaction(db, 'u_001', '2026-11-16', 1);
-    recalcBudgetForTransaction(db, 'u_001', '2026-11-17', 1);
+    recalcBudgetForTransaction(db, 'u_001', '2026-11-16', 1, false);
+    recalcBudgetForTransaction(db, 'u_001', '2026-11-17', 1, false);
     expect(listBudgetAlerts(db, id)).toEqual([{ threshold: 80, spent_cents: 9000 }]);
   });
 
@@ -216,11 +216,11 @@ describe('预算阈值告警', () => {
       alertThresholds: [80]
     });
     const id = budgetId(created);
-    recalcBudgetForTransaction(db, 'u_001', '2026-11-16', 2);
+    recalcBudgetForTransaction(db, 'u_001', '2026-11-16', 2, false);
     expect(listBudgetAlerts(db, id)).toEqual([]);
 
     insertTransaction({ amountCents: 9000, categoryId: 1 });
-    recalcBudgetForTransaction(db, 'u_001', '2026-11-16', 1);
+    recalcBudgetForTransaction(db, 'u_001', '2026-11-16', 1, false);
     expect(listBudgetAlerts(db, id)).toEqual([{ threshold: 80, spent_cents: 9000 }]);
   });
 
@@ -241,7 +241,7 @@ describe('预算阈值告警', () => {
       amountCents: 10000,
       alertThresholds: [80]
     });
-    recalcBudgetsForMonth(db, 'u_001', '2026-11', [1, 2]);
+    recalcBudgetsForMonth(db, 'u_001', '2026-11', [1, 2], false);
     expect(listBudgetAlerts(db, budgetId(food))).toHaveLength(1);
     expect(listBudgetAlerts(db, budgetId(traffic))).toHaveLength(1);
   });

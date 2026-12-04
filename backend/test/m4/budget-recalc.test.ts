@@ -1,9 +1,10 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../../src/app.ts';
-import type { AppConfig } from '../../src/config/index.ts';
+import { loadConfig, type AppConfig } from '../../src/config/index.ts';
 import { openDatabase } from '../../src/db/client.ts';
 import { seedCategories } from '../../src/db/seed/categories.ts';
 import { seedDemoUser } from '../../src/db/seed/users.ts';
+import { dispatchBudgetEmail } from '../../src/modules/budget/email.ts';
 import { listBudgetAlerts } from '../../src/modules/budget/repository.ts';
 
 const config: AppConfig = {
@@ -52,8 +53,8 @@ function record(overrides: Record<string, unknown> = {}): Record<string, unknown
   };
 }
 
-async function sendImport(records: Record<string, unknown>[]) {
-  const response = await app.inject({
+async function sendImport(records: Record<string, unknown>[], target = app) {
+  const response = await target.inject({
     method: 'POST',
     url: '/api/transactions/import',
     payload: {
@@ -66,8 +67,8 @@ async function sendImport(records: Record<string, unknown>[]) {
   return { status: response.statusCode, body: response.json() };
 }
 
-async function putBudget(payload: Record<string, unknown>) {
-  const response = await app.inject({ method: 'PUT', url: '/api/budgets', payload });
+async function putBudget(payload: Record<string, unknown>, target = app) {
+  const response = await target.inject({ method: 'PUT', url: '/api/budgets', payload });
   return { status: response.statusCode, body: response.json() };
 }
 
@@ -114,6 +115,125 @@ function totalBudget(overrides: Record<string, unknown> = {}): Record<string, un
     ...overrides
   };
 }
+
+describe('预算提醒邮件', () => {
+  const mailApp = buildApp({
+    db,
+    config: {
+      ...config,
+      smtp: { host: 'smtp.example.test', port: 465, user: 'from@example.test', password: 'test', to: 'to@example.test' }
+    }
+  });
+  afterAll(async () => {
+    await mailApp.close();
+  });
+
+  it('区分未启用、缺项和完整的 SMTP 配置', () => {
+    expect(loadConfig({}).smtpMissingFields).toBeUndefined();
+    const partial = loadConfig({ SMTP_HOST: 'smtp.example.test', SMTP_USER: 'from@example.test' });
+    expect(partial.smtp).toBeUndefined();
+    expect(partial.smtpMissingFields).toEqual(['SMTP_PASSWORD', 'SMTP_TO']);
+    const complete = {
+      SMTP_HOST: 'smtp.example.test',
+      SMTP_USER: 'from@example.test',
+      SMTP_PASSWORD: ' test password ',
+      SMTP_TO: 'to@example.test'
+    };
+    expect(loadConfig(complete).smtp).toMatchObject({ port: 465, password: ' test password ' });
+    expect(() => loadConfig({ ...complete, SMTP_PORT: '65536' })).toThrow('SMTP_PORT');
+    expect(() => loadConfig({ ...complete, SMTP_TO: 'invalid' })).toThrow('SMTP_TO');
+  });
+
+  it('从真实入账入口依次触发 80% 和 100%，重复入账与重算不会重复发送', async () => {
+    const send = vi.fn<(message: { subject: string; text: string }) => Promise<void>>().mockResolvedValue(undefined);
+    const log = { warn: vi.fn() };
+    const deliver = () => dispatchBudgetEmail(db, config.demoUserId, send, log);
+    const first = record({ amount: 79, direction: 'expense' });
+    const second = record({ amount: 1, direction: 'expense' });
+    const third = record({ amount: 20, direction: 'expense' });
+    expect((await putBudget(totalBudget(), mailApp)).status).toBe(200);
+    expect((await sendImport([first], mailApp)).status).toBe(201);
+    await deliver();
+    expect(send).not.toHaveBeenCalled();
+
+    expect((await sendImport([second], mailApp)).status).toBe(201);
+    await Promise.all([deliver(), deliver()]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenLastCalledWith({
+      subject: expect.stringContaining('80%'),
+      text: expect.stringContaining('80.00 元')
+    });
+
+    expect((await sendImport([third], mailApp)).status).toBe(201);
+    await deliver();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith({
+      subject: expect.stringContaining('100%'),
+      text: expect.stringContaining('100.00 元')
+    });
+    await sendImport([third], mailApp);
+    await putBudget(totalBudget(), mailApp);
+    await deliver();
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('保留已有站内告警，只有新阈值进队列；发送失败后可重试', async () => {
+    await putBudget(totalBudget());
+    expect((await sendImport([record({ amount: 80, direction: 'expense' })])).status).toBe(201);
+    await putBudget(totalBudget(), mailApp);
+    expect((await sendImport([record({ amount: 20, direction: 'expense' })], mailApp)).status).toBe(201);
+
+    let now = 1000;
+    const clock = () => now;
+    const error = Object.assign(new Error('内部 SMTP 详情不能进入日志'), {
+      code: 'ETIMEDOUT', responseCode: 421, command: 'CONN'
+    });
+    const send = vi.fn<(message: { subject: string; text: string }) => Promise<void>>()
+      .mockImplementationOnce(async () => {
+        now = 31000;
+        throw error;
+      })
+      .mockResolvedValueOnce(undefined);
+    const log = { warn: vi.fn() };
+    const deliver = () => dispatchBudgetEmail(db, config.demoUserId, send, log, clock);
+    await deliver();
+    await deliver();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(log.warn.mock.calls).toEqual([[
+      { alertId: expect.any(Number), attempts: 1, exhausted: false, code: 'ETIMEDOUT', responseCode: 421, command: 'CONN' },
+      '预算提醒 SMTP 投递失败'
+    ]]);
+    expect(db.prepare('SELECT threshold, channel, delivered FROM budget_alerts ORDER BY threshold').all()).toEqual([
+      { threshold: 80, channel: 'log', delivered: 0 },
+      { threshold: 100, channel: 'email', delivered: 0 }
+    ]);
+
+    now = 60999;
+    await deliver();
+    expect(send).toHaveBeenCalledTimes(1);
+    now = 61000;
+    await deliver();
+    await deliver();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(db.prepare('SELECT delivered FROM budget_alerts WHERE threshold = 100').get()).toEqual({ delivered: 1 });
+  });
+
+  it('第三次失败会记录重试耗尽，邮件不再被领取', async () => {
+    await putBudget(totalBudget({ alertThresholds: [80] }), mailApp);
+    expect((await sendImport([record({ amount: 80, direction: 'expense' })], mailApp)).status).toBe(201);
+    const send = vi.fn<(message: { subject: string; text: string }) => Promise<void>>()
+      .mockRejectedValue(new Error('SMTP unavailable'));
+    const log = { warn: vi.fn() };
+    for (const now of [1000, 31000, 61000, 91000]) {
+      await dispatchBudgetEmail(db, config.demoUserId, send, log, () => now);
+    }
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(log.warn).toHaveBeenLastCalledWith(
+      { alertId: expect.any(Number), attempts: 3, exhausted: true },
+      '预算提醒 SMTP 投递失败'
+    );
+  });
+});
 
 describe('#38 预算告警重算', () => {
   it('批量导入后按整月重算并补写跨过的阈值', async () => {

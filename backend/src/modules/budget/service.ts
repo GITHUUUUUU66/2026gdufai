@@ -202,11 +202,12 @@ function triggerAlerts(
   amountCents: number,
   spentCents: number,
   thresholds: readonly number[],
-  now: string
+  now: string,
+  emailEnabled: boolean
 ): void {
   for (const threshold of thresholds) {
     if (spentCents * 100 >= amountCents * threshold) {
-      insertAlertIfAbsent(db, budgetId, threshold, spentCents, now);
+      insertAlertIfAbsent(db, budgetId, threshold, amountCents, spentCents, now, emailEnabled);
     }
   }
 }
@@ -228,7 +229,7 @@ export function listBudgets(db: Db, userId: string, monthValue: unknown): Budget
  * 新增或幂等覆盖预算，并在同一事务内维护阈值告警。
  * 保留已存在的旧告警，只删除被移出 alertThresholds 的阈值。
  */
-export function upsertBudget(db: Db, userId: string, body: unknown): BudgetView {
+export function upsertBudget(db: Db, userId: string, body: unknown, emailEnabled: boolean): BudgetView {
   const input = parseBudgetInput(body);
   const category = assertCategory(db, input.categoryId);
   const { start, end } = parseMonth(input.month);
@@ -255,7 +256,7 @@ export function upsertBudget(db: Db, userId: string, body: unknown): BudgetView 
 
     deleteAlertsNotIn(db, budgetId, input.alertThresholds);
     const spentCents = sumSpentCents(db, userId, start, end, input.categoryId);
-    triggerAlerts(db, budgetId, input.amountCents, spentCents, input.alertThresholds, now);
+    triggerAlerts(db, budgetId, input.amountCents, spentCents, input.alertThresholds, now, emailEnabled);
     return budgetId;
   });
 
@@ -286,7 +287,8 @@ export function recalcBudgetForTransaction(
   db: Db,
   userId: string,
   occurredDate: string,
-  categoryId: number | null
+  categoryId: number | null,
+  emailEnabled: boolean
 ): void {
   const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(occurredDate);
   if (match === null) {
@@ -303,7 +305,7 @@ export function recalcBudgetForTransaction(
   const now = nowIsoShanghai();
   for (const row of rows) {
     const spentCents = sumSpentCents(db, userId, range.start, range.end, row.category_id);
-    triggerAlerts(db, row.id, row.amount_cents, spentCents, readStoredThresholds(row.alert_thresholds), now);
+    triggerAlerts(db, row.id, row.amount_cents, spentCents, readStoredThresholds(row.alert_thresholds), now, emailEnabled);
   }
 }
 
@@ -312,14 +314,15 @@ export function recalcBudgetsForMonth(
   db: Db,
   userId: string,
   monthValue: unknown,
-  categoryIds: readonly number[]
+  categoryIds: readonly number[],
+  emailEnabled: boolean
 ): void {
   const range = parseMonth(monthValue);
   const rows = listBudgetsForRecalcMany(db, userId, range.month, categoryIds);
   const now = nowIsoShanghai();
   for (const row of rows) {
     const spentCents = sumSpentCents(db, userId, range.start, range.end, row.category_id);
-    triggerAlerts(db, row.id, row.amount_cents, spentCents, readStoredThresholds(row.alert_thresholds), now);
+    triggerAlerts(db, row.id, row.amount_cents, spentCents, readStoredThresholds(row.alert_thresholds), now, emailEnabled);
   }
 }
 
@@ -328,7 +331,7 @@ export function recalcBudgetsForMonth(
  * 用于批量导入：一条批次可能同时产生普通账单、退款/还款和利息记录，
  * 仅凭 RecordResult 无法完整枚举所有受影响类别，按整月重算更稳妥。
  */
-export function recalcBudgetsForMonthAll(db: Db, userId: string, monthValue: unknown): void {
+export function recalcBudgetsForMonthAll(db: Db, userId: string, monthValue: unknown, emailEnabled: boolean): void {
   const { month } = parseMonth(monthValue);
   const rows = listBudgetRows(db, userId, month);
   if (rows.length === 0) {
@@ -337,11 +340,11 @@ export function recalcBudgetsForMonthAll(db: Db, userId: string, monthValue: unk
   const categoryIds = [
     ...new Set(rows.map((row) => row.category_id).filter((id): id is number => id !== null))
   ];
-  recalcBudgetsForMonth(db, userId, month, categoryIds);
+  recalcBudgetsForMonth(db, userId, month, categoryIds, emailEnabled);
 }
 
 /** 类别迁移后按目标类别涉及的月份重算告警。 */
-export function recalcBudgetsForCategory(db: Db, userId: string, categoryId: number): void {
+export function recalcBudgetsForCategory(db: Db, userId: string, categoryId: number, emailEnabled: boolean): void {
   const rows = db
     .prepare(
       `SELECT DISTINCT substr(occurred_date, 1, 7) AS month
@@ -350,6 +353,6 @@ export function recalcBudgetsForCategory(db: Db, userId: string, categoryId: num
     )
     .all(userId, categoryId) as Array<{ month: string }>;
   for (const row of rows) {
-    recalcBudgetsForMonthAll(db, userId, row.month);
+    recalcBudgetsForMonthAll(db, userId, row.month, emailEnabled);
   }
 }

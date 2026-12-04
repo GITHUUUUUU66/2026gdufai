@@ -1,7 +1,7 @@
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../shared/errors.ts';
 import { nowIsoShanghai, toShanghaiDate } from '../../shared/time.ts';
-import { recalcBudgetForTransaction } from '../budget/service.ts';
+import { recalcBudgetForTransaction } from '../budget/index.ts';
 
 const ISO_PATTERN =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|([+-])(\d{2}):(\d{2}))$/;
@@ -101,7 +101,8 @@ export function patchTransaction(
   db: Db,
   id: string,
   userId: string,
-  input: PatchTransactionInput
+  input: PatchTransactionInput,
+  emailEnabled: boolean
 ): PatchedTransaction {
   assertEditableBody(input);
   const current = findTransaction(db, id, userId);
@@ -213,9 +214,9 @@ export function patchTransaction(
     }
 
     if (changedAmount || changedCategory || changedOccurredAt) {
-      recalcBudgetForTransaction(db, userId, toShanghaiDate(current.occurred_at), current.category_id);
+      recalcBudgetForTransaction(db, userId, toShanghaiDate(current.occurred_at), current.category_id, emailEnabled);
       if (changedCategory || changedOccurredAt) {
-        recalcBudgetForTransaction(db, userId, toShanghaiDate(occurredAt), categoryId);
+        recalcBudgetForTransaction(db, userId, toShanghaiDate(occurredAt), categoryId, emailEnabled);
       }
     }
   })();
@@ -260,7 +261,7 @@ export function patchTransaction(
 }
 
 /** 软作废账单：幂等，重复调用返回当前状态。 */
-export function voidTransactionById(db: Db, id: string, userId: string): { id: string; status: 'void' } {
+export function voidTransactionById(db: Db, id: string, userId: string, emailEnabled: boolean): { id: string; status: 'void' } {
   const current = findTransaction(db, id, userId);
   if (current === null) {
     throw transactionNotFound(id);
@@ -273,7 +274,7 @@ export function voidTransactionById(db: Db, id: string, userId: string): { id: s
       db.prepare(
         "UPDATE transactions SET status = 'void', updated_at = ? WHERE id = ? AND user_id = ?"
       ).run(nowIsoShanghai(), id, userId);
-      recalcBudgetForTransaction(db, userId, toShanghaiDate(current.occurred_at), current.category_id);
+      recalcBudgetForTransaction(db, userId, toShanghaiDate(current.occurred_at), current.category_id, emailEnabled);
     })();
   }
   return { id, status: 'void' };

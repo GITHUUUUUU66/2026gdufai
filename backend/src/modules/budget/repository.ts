@@ -163,13 +163,59 @@ export function insertAlertIfAbsent(
   db: Db,
   budgetId: number,
   threshold: number,
+  amountCents: number,
   spentCents: number,
-  triggeredAt: string
+  triggeredAt: string,
+  emailEnabled: boolean
 ): void {
   db.prepare(
-    `INSERT OR IGNORE INTO budget_alerts (budget_id, threshold, spent_cents, channel, delivered, triggered_at)
-     VALUES (?, ?, ?, 'log', 0, ?)`
-  ).run(budgetId, threshold, spentCents, triggeredAt);
+    `INSERT INTO budget_alerts (budget_id, threshold, amount_cents_at_trigger, spent_cents, channel, triggered_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (budget_id, threshold) DO NOTHING`
+  ).run(budgetId, threshold, amountCents, spentCents, emailEnabled ? 'email' : 'log', triggeredAt);
+}
+
+/** 发送时使用触发当时的金额；预算名称和类别使用当前值。 */
+export interface BudgetAlertEmail {
+  id: number;
+  threshold: number;
+  amountCents: number;
+  spentCents: number;
+  triggeredAt: string;
+  month: string;
+  categoryName: string | null;
+  attempts: number;
+}
+
+export const MAX_BUDGET_EMAIL_ATTEMPTS = 3;
+
+/** 在同一个 SQLite 写事务内领取任务，避免同时投递同一条告警。 */
+export function claimBudgetAlertEmail(db: Db, userId: string, now: number, leaseUntil: number) {
+  return db.transaction(() => {
+    const alert = db.prepare(
+      `SELECT a.id, a.threshold, a.amount_cents_at_trigger AS amountCents,
+              a.spent_cents AS spentCents, a.triggered_at AS triggeredAt,
+              b.month, c.name AS categoryName, a.email_attempts + 1 AS attempts
+         FROM budget_alerts a
+         JOIN budgets b ON b.id = a.budget_id
+         LEFT JOIN categories c ON c.id = b.category_id
+        WHERE a.channel = 'email' AND a.delivered = 0 AND a.email_attempts < ?
+          AND a.email_next_attempt_at <= ? AND b.user_id = ?
+        ORDER BY a.email_next_attempt_at, a.id LIMIT 1`
+    ).get(MAX_BUDGET_EMAIL_ATTEMPTS, now, userId) as BudgetAlertEmail | undefined;
+    if (alert !== undefined) {
+      db.prepare('UPDATE budget_alerts SET email_attempts = ?, email_next_attempt_at = ? WHERE id = ?')
+        .run(alert.attempts, leaseUntil, alert.id);
+    }
+    return alert;
+  }).immediate();
+}
+
+/** 只由仍持有该次领取权的发送者更新投递结果。 */
+export function finishBudgetAlertEmail(db: Db, alert: BudgetAlertEmail, delivered: boolean, retryAt: number): void {
+  db.prepare(
+    'UPDATE budget_alerts SET delivered = ?, email_next_attempt_at = ? WHERE id = ? AND email_attempts = ?'
+  ).run(Number(delivered), retryAt, alert.id, alert.attempts);
 }
 
 /** 只删除被移出 alertThresholds 的告警；保留仍配置的旧告警。 */
