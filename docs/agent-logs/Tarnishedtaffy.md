@@ -741,3 +741,19 @@
 - **验证**：各 PR 分支与 `main` CI 全绿；本地 final `pnpm -r typecheck` / `lint` / `test` 全绿
 - **人工审核**：reviewer 代行汇总
 - **遗留问题**：#112 中 P1-2 跨月退款预算重算、P1-4 `trustProxy`/CSRF、P1-7 前端审计卡片术语与阈值说明、P2 边界项与文档同步仍待处理
+
+### LOG-Tarnishedtaffy-20261205-11
+
+- **时间**：2026-12-05 16:40（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 / M4 / `fix/m2-refund-budget-recalc` / 待建（Refs #112 P1-2）
+- **任务**：跨月退款作废或调整原账单后，重算原账单所属月份的预算告警
+- **关键提示词**：「按这个方案开始修复 B1 跨月退款和 B2 trustProxy 问题」
+- **代理做了什么**：
+  - 先补 `backend/test/m2/budget-refund.test.ts` 失败用例：原账单在 11 月、退款在 12 月时，重算月份必须同时包含 `2026-11` 与 `2026-12`；同月只保留一个月份
+  - `backend/src/modules/budget/service.ts` 新增 `collectBudgetRecalcMonths`：从本批 `confirmed` 且 `occurredAt` 非空的账单收集月份，再按 `matchedTransactionId` 查询同用户原账单 `occurred_date` 补入原月份
+  - `backend/src/modules/ledger/routes.ts` 导入批次后改用该函数生成月份集合，不再只按本批账单自身月份重算
+- **决策**：预算已用金额仍为读取时实时汇总，本次只补告警重算；原账单查询限定 `user_id`，避免跨用户月份混入；不新增契约字段或环境变量
+- **验证**：`pnpm --filter backend test` 442 例通过；`pnpm --filter backend typecheck` 通过；`pnpm -r lint` 通过
+- **人工审核**：待其他协作者复核（作者不能自审）
+- **遗留问题**：#112 中 P1-4 `trustProxy`/CSRF、P1-7 审计卡片、P2 边界项与文档同步仍待处理

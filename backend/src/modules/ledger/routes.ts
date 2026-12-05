@@ -2,9 +2,13 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { DEFAULT_AUDIT_CONFIG } from '../../config/audit.ts';
 import { AppError } from '../../shared/errors.ts';
 import { invalidBatch } from '../../shared/errors.ts';
-import { toShanghaiDate } from '../../shared/time.ts';
 import { refreshTransactionAnomaly } from '../audit/index.ts';
-import { isBudgetEmailEnabled, recalcBudgetsForCategory, recalcBudgetsForMonthAll } from '../budget/index.ts';
+import {
+  collectBudgetRecalcMonths,
+  isBudgetEmailEnabled,
+  recalcBudgetsForCategory,
+  recalcBudgetsForMonthAll
+} from '../budget/index.ts';
 import {
   findCaptureUploadOwner,
   isCaptureUploadOwnedByUser,
@@ -141,11 +145,8 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
       const imported = processBatch(app.db, batchForUser);
       // 一条批次可能同时产生普通账单、退款/还款和利息记录；按整月重算全部预算，
       // 避免只按 RecordResult 的类别漏掉中性记录或利息记录触发的告警。
-      const months = new Set(
-        imported.results
-          .filter((item) => item.status === 'confirmed' && item.occurredAt !== null)
-          .map((item) => toShanghaiDate(item.occurredAt as string).slice(0, 7))
-      );
+      // 退款/还款跨月匹配原单时，原账单所属月份也必须重算。
+      const months = collectBudgetRecalcMonths(app.db, request.authUserId, imported.results);
       const emailEnabled = isBudgetEmailEnabled(app.config, request.authUserId);
       for (const month of months) {
         recalcBudgetsForMonthAll(app.db, request.authUserId, month, emailEnabled);

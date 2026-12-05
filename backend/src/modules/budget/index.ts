@@ -1,6 +1,7 @@
 export { registerBudgetRoutes } from './routes.ts';
 export { isBudgetEmailEnabled, registerBudgetEmailNotifications } from './email.ts';
 export {
+  collectBudgetRecalcMonths,
   listBudgets,
   recalcBudgetsForCategory,
   recalcBudgetForTransaction,

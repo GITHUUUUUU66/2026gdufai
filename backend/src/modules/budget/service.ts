@@ -1,6 +1,6 @@
 import type { Db } from '../../db/client.ts';
 import { AppError, categoryNotFound } from '../../shared/errors.ts';
-import { nowIsoShanghai } from '../../shared/time.ts';
+import { nowIsoShanghai, toShanghaiDate } from '../../shared/time.ts';
 import {
   deleteAlertsNotIn,
   deleteBudget,
@@ -342,6 +342,50 @@ export function recalcBudgetsForMonthAll(db: Db, userId: string, monthValue: unk
     ...new Set(rows.map((row) => row.category_id).filter((id): id is number => id !== null))
   ];
   recalcBudgetsForMonth(db, userId, month, categoryIds, emailEnabled);
+}
+
+/** 导入结果中参与预算重算的最小字段集。 */
+export interface BudgetRecalcSource {
+  readonly status: string;
+  readonly occurredAt: string | null;
+  readonly matchedTransactionId: string | null;
+}
+
+/**
+ * 计算一次导入需要重算告警的月份。
+ * 除本批确认账单自身月份，还要覆盖退款/还款匹配到的原账单月份：
+ * 跨月退款会作废或调整早期月份的原单，原月份预算告警必须一并重算。
+ */
+export function collectBudgetRecalcMonths(
+  db: Db,
+  userId: string,
+  results: readonly BudgetRecalcSource[]
+): string[] {
+  const months = new Set<string>();
+  const matchedIds = new Set<string>();
+  for (const result of results) {
+    if (result.status !== 'confirmed' || result.occurredAt === null) {
+      continue;
+    }
+    months.add(toShanghaiDate(result.occurredAt).slice(0, 7));
+    if (result.matchedTransactionId !== null) {
+      matchedIds.add(result.matchedTransactionId);
+    }
+  }
+  if (matchedIds.size > 0) {
+    const placeholders = [...matchedIds].map(() => '?').join(', ');
+    const rows = db
+      .prepare(
+        `SELECT DISTINCT substr(occurred_date, 1, 7) AS month
+           FROM transactions
+          WHERE user_id = ? AND id IN (${placeholders})`
+      )
+      .all(userId, ...matchedIds) as Array<{ month: string }>;
+    for (const row of rows) {
+      months.add(row.month);
+    }
+  }
+  return [...months].sort();
 }
 
 /** 类别迁移后按目标类别涉及的月份重算告警。 */
