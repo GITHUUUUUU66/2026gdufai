@@ -28,6 +28,11 @@ const sortedBudgets = computed(() =>
   [...budgets.value].sort((a, b) => (a.scope === 'total' ? -1 : b.scope === 'total' ? 1 : a.id - b.id)),
 );
 
+/** 按分精确计算并向下取整，避免 79.99% 四舍五入成 80% 而状态仍显示“正常”。 */
+function usagePercent(budget: BudgetItem): number {
+  return Math.min(100, Math.floor((budget.spentCents / budget.amountCents) * 100));
+}
+
 function openDialog(): void {
   dialogOpen.value = true;
   if (typeof formDialog.value?.showModal === 'function' && !formDialog.value.open) {
@@ -132,8 +137,8 @@ onMounted(() => { void loadCategories(); void loadBudgets(); });
           <span>预算：<AmountText :cents="b.amountCents" /></span>
           <span>{{ b.remainingCents < 0 ? '超出' : '剩余' }}：<AmountText :cents="Math.abs(b.remainingCents)" /></span>
         </div>
-        <div class="progress-track" role="progressbar" :aria-valuenow="Math.min(100, Math.round(b.usageRatio * 100))" aria-valuemin="0" aria-valuemax="100" :aria-label="`${b.scope === 'total' ? '月度总预算' : (b.category?.name ?? '类别')}使用进度`">
-          <div class="progress-fill" :class="`fill-${b.level}`" :style="{ width: `${Math.min(100, Math.round(b.usageRatio * 100))}%` }"></div>
+        <div class="progress-track" role="progressbar" :aria-valuenow="usagePercent(b)" aria-valuemin="0" aria-valuemax="100" :aria-label="`${b.scope === 'total' ? '月度总预算' : (b.category?.name ?? '类别')}使用进度`">
+          <div class="progress-fill" :class="`fill-${b.level}`" :style="{ width: `${usagePercent(b)}%` }"></div>
         </div>
         <div class="card-foot">
           <span class="thresholds">提醒阈值：{{ b.alertThresholds.length > 0 ? b.alertThresholds.map(value => `${value}%`).join(' / ') : '已关闭' }}</span>

@@ -290,6 +290,24 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
       payload: { name: '管理员类别', kind: 'expense', color: '#0EA5E9' }
     });
     expect(allowed.statusCode).toBe(201);
+
+    const sourceId = allowed.json<{ id: number }>().id;
+    const bobReassign = await app.inject({
+      method: 'POST',
+      url: `/api/categories/${sourceId}/reassign`,
+      headers: { cookie: bobCookie },
+      payload: { targetCategoryId: 1 }
+    });
+    expect(bobReassign.statusCode).toBe(403);
+    expect(bobReassign.json()).toMatchObject({ error: { code: 'FORBIDDEN' } });
+
+    const aliceReassign = await app.inject({
+      method: 'POST',
+      url: `/api/categories/${sourceId}/reassign`,
+      headers: { cookie: aliceCookie },
+      payload: { targetCategoryId: 1 }
+    });
+    expect(aliceReassign.statusCode).toBe(200);
   });
 
   it('多用户账单、幂等键、统计、预算、纠错与 AI 对话工具严格隔离', async () => {

@@ -73,6 +73,10 @@ export function resetAuthSessionForTest(): void {
 export function useAuthSession() {
   const isMock = computed(() => isMockEnabled());
   const currentUserId = computed(() => user.value?.id ?? getDemoUserId());
+  /** 账号切换标识：同一 userId 在不同认证方式/登录态之间切换时也必须变化。 */
+  const accountIdentity = computed(
+    () => `${authenticated.value ? 'auth' : 'anon'}:${authMode.value}:${currentUserId.value}`,
+  );
   const gateLocked = computed(() => !isMock.value && (!ready.value || (authRequired.value && !authenticated.value)));
   const avatarInitial = computed(() => [...displayName.value.trim()][0] ?? '喵');
   const modeLabel = computed(() => {
@@ -187,7 +191,7 @@ export function useAuthSession() {
   return {
     modalOpen, activeTab, authenticated, authMode, authRequired, allowRegister, bearerEnabled,
     ready, user, sessionId, sessions, displayName, statusHint, isMock, hasAccessToken,
-    currentUserId, gateLocked, avatarInitial, modeLabel, getToken: getAccessToken,
+    currentUserId, accountIdentity, gateLocked, avatarInitial, modeLabel, getToken: getAccessToken,
     bootstrap, openLogin, closeLogin, markSessionExpired, loginWithPassword, register,
     loginWithToken, connectWithoutToken, loginAsDemo, loadSessions, revokeSession, revokeOtherSessions, logout,
   };

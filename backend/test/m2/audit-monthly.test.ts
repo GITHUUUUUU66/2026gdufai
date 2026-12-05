@@ -283,6 +283,12 @@ describe('审计算法单元行为', () => {
     expect(cfg.expenseMinDeltaCents).toBe(DEFAULT_AUDIT_CONFIG.expenseMinDeltaCents);
   });
 
+  it('基线月数为 1 时冷启动门限默认收敛到 1', () => {
+    const cfg = loadAuditConfig({ AUDIT_BASELINE_MONTHS: '1' });
+    expect(cfg.baselineMonths).toBe(1);
+    expect(cfg.minBaselineMonths).toBe(1);
+  });
+
   it('偶数个基线月的中位数按整数分四舍五入', () => {
     expect(medianCents([1000, 1001])).toBe(1001);
     expect(medianCents([1000, 1002])).toBe(1001);

@@ -190,6 +190,7 @@ function toView(
     amountCents: row.amount_cents,
     spentCents,
     remainingCents: row.amount_cents - spentCents,
+    // usageRatio 是展示用的 3 位小数；level 始终按精确分判断，前端进度需基于 spentCents/amountCents。
     usageRatio: Number((spentCents / row.amount_cents).toFixed(3)),
     level: resolveLevel(spentCents, row.amount_cents),
     alertThresholds: readStoredThresholds(row.alert_thresholds)

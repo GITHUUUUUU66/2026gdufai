@@ -60,7 +60,8 @@ export function loadAuditConfig(env: NodeJS.ProcessEnv = process.env): AuditConf
   const minBaselineMonths = readInt(
     env,
     'AUDIT_MIN_BASELINE_MONTHS',
-    DEFAULT_AUDIT_CONFIG.minBaselineMonths,
+    // 未显式配置时，冷启动门限不能超过基线窗口本身。
+    Math.min(DEFAULT_AUDIT_CONFIG.minBaselineMonths, baselineMonths),
     1,
     baselineMonths
   );

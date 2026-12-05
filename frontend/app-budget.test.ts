@@ -80,6 +80,25 @@ it('编辑历史预算时保留 101–200 的附加阈值', async () => {
   }
 });
 
+it('预算进度按分向下取整，normal 状态不会显示成 80%', async () => {
+  vi.mocked(getBudgets).mockImplementation(async (month) => (month === '2026-11'
+    ? [{ ...novemberBudget, amountCents: 50000, spentCents: 39999, remainingCents: 10001, usageRatio: 0.8, level: 'normal' }]
+    : []));
+  const mounted = mountUi(BudgetView, {});
+  try {
+    await settle();
+    const monthInput = findNode(mounted.root, 'budget-month-input');
+    await dispatch(monthInput, 'input', '2026-11');
+    await dispatch(monthInput, 'change');
+    await settle();
+
+    const progress = allNodes(mounted.root).find((node) => node.props.role === 'progressbar')!;
+    expect(progress.props['aria-valuenow']).toBe(79);
+  } finally {
+    mounted.unmount();
+  }
+});
+
 it('切换月份时退出编辑态，不会把旧预算保存到新月份', async () => {
   const mounted = mountUi(BudgetView, {});
   try {

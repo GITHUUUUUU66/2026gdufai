@@ -281,6 +281,7 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
   });
 
   app.post('/api/categories/:id/reassign', async (request, reply) => {
+    requireCategoryAdmin(request);
     const id = parseId((request.params as { id?: string }).id);
     const target = (request.body as { targetCategoryId?: unknown } | null)?.targetCategoryId;
     if (!Number.isInteger(target) || (target as number) <= 0) {

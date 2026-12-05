@@ -43,6 +43,8 @@ it('DeepSeek Harness 支持 /?auth=login 唤起、Token 校验（200 放行 / 40
 
     // 切换本地演示账号与退出登录
     const auth = useAuthSession();
+    const sameUserId = auth.currentUserId.value;
+    const identityBeforeDemo = auth.accountIdentity.value;
     auth.openLogin('demo');
     await nextTick();
     const nickInput = findNode(mounted.root, 'harness-demo-nick');
@@ -50,6 +52,8 @@ it('DeepSeek Harness 支持 /?auth=login 唤起、Token 校验（200 放行 / 40
     const demoForm = allNodes(mounted.root).find(n => n.kind === 'form' && allNodes(n).some(c => c.props.id === 'harness-demo-nick'))!;
     await dispatch(demoForm, 'submit');
     expect(auth.displayName.value).toBe('星空测试员');
+    expect(auth.currentUserId.value).toBe(sameUserId);
+    expect(auth.accountIdentity.value).not.toBe(identityBeforeDemo);
 
     auth.logout();
     expect(getAccessToken()).toBe('');

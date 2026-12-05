@@ -639,6 +639,25 @@
 - **人工审核**：待审核
 - **遗留问题**：无
 
+### LOG-Tarnishedtaffy-20261205-02
+
+- **时间**：2026-12-05 13:20（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：前端 + M2 / `fix/audit-followups` / 待建
+- **任务**：按 #112 复核结论修复 4 项已确认问题
+- **关键提示词**：「继续推进 看看能做什么 先别提交」「推荐提交修复」
+- **代理做了什么**：
+  - 预算进度：`frontend/src/views/BudgetView.vue` 改为按 `spentCents/amountCents` 精确计算并向下取整；`backend/src/modules/budget/service.ts` 补注释说明 `usageRatio` 仅展示、`level` 按精确分判断
+  - 账号切换：`frontend/src/composables/useAuthSession.ts` 新增 `accountIdentity`（登录态 + 认证方式 + userId），`frontend/src/App.vue` 用其清理对话/草稿并作为页面 key
+  - 审计配置：`backend/src/config/audit.ts` 的默认冷启动门限收敛到 `baselineMonths`
+  - 类别迁移：`backend/src/modules/ledger/routes.ts` 的 `reassign` 补 `requireCategoryAdmin`
+  - 测试：`app-budget`、`app-auth-harness`、`audit-monthly`、`auth-multi-user` 补回归
+- **决策**：预算不在后端改 `level` 语义，改前端展示用精确分向下取整，避免 79.99% 被显示为 80%；迁移权限按契约 §2.14.12 执行
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 通过；`pnpm -r test` 通过（backend 41 文件 418 项、frontend 32 文件 174 项）；`VITE_USE_MOCK=false` 构建通过（190 modules）
+- **人工审核**：待审核
+- **遗留问题**：账单搜索/多选服务端筛选、停用类别过滤尚未处理
+
+
 
 
 
