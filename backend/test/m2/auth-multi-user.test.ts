@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,11 @@ function extractCookie(setCookieHeader: string | string[] | undefined): string {
 }
 
 const migrationsDir = fileURLToPath(new URL('../../src/db/migrations/', import.meta.url));
+const latestMigrationVersion = Math.max(
+  ...readdirSync(migrationsDir)
+    .filter((file) => file.endsWith('.sql'))
+    .map((file) => Number(file.slice(0, 3)))
+);
 
 function makeConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
@@ -591,7 +596,7 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
 
       const db = openDatabase(path);
       try {
-        expect(Number(db.pragma('user_version', { simple: true }))).toBe(5);
+        expect(Number(db.pragma('user_version', { simple: true }))).toBe(latestMigrationVersion);
         const tx = db
           .prepare("SELECT idempotency_key FROM transactions WHERE id = 'tx_legacy'")
           .get() as { idempotency_key: string };

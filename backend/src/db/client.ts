@@ -16,16 +16,25 @@ export function openDatabase(path: string): Db {
   return db;
 }
 
+/** 从 `NNN_name.sql` 读取迁移编号；编号必须是正整数。 */
+function migrationVersion(file: string): number {
+  const version = Number(file.slice(0, 3));
+  if (!Number.isInteger(version) || version <= 0) {
+    throw new Error(`迁移文件名必须以三位正整数编号开头：${file}`);
+  }
+  return version;
+}
+
 function applyMigrations(db: Db): void {
   const files = readdirSync(MIGRATIONS_DIR)
     .filter((file) => file.endsWith('.sql'))
     .sort();
   const currentVersion = Number(db.pragma('user_version', { simple: true }));
 
-  files.forEach((file, index) => {
-    const version = index + 1;
+  for (const file of files) {
+    const version = migrationVersion(file);
     if (version <= currentVersion) {
-      return;
+      continue;
     }
     const sql = readFileSync(join(MIGRATIONS_DIR, file), 'utf8');
     db.exec('BEGIN');
@@ -37,5 +46,5 @@ function applyMigrations(db: Db): void {
       db.exec('ROLLBACK');
       throw error;
     }
-  });
+  }
 }

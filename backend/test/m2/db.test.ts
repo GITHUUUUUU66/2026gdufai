@@ -1,12 +1,21 @@
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { openDatabase } from '../../src/db/client.ts';
 import { PRESET_CATEGORIES, seedCategories } from '../../src/db/seed/categories.ts';
+
+const migrationsDir = fileURLToPath(new URL('../../src/db/migrations/', import.meta.url));
+const latestMigrationVersion = Math.max(
+  ...readdirSync(migrationsDir)
+    .filter((file) => file.endsWith('.sql'))
+    .map((file) => Number(file.slice(0, 3)))
+);
 
 describe('数据库迁移与种子', () => {
   it('首次打开会执行迁移并记录版本', () => {
     const db = openDatabase(':memory:');
     const version = Number(db.pragma('user_version', { simple: true }));
-    expect(version).toBe(5);
+    expect(version).toBe(latestMigrationVersion);
     db.close();
   });
 
