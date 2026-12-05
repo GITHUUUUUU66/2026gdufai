@@ -62,7 +62,8 @@ const PUBLIC_AUTH_ROUTES = new Set([
 
 function verifySameOriginForCookieMutation(
   headers: Record<string, string | string[] | undefined>,
-  method: string
+  method: string,
+  trustProxy: boolean
 ): void {
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
     return;
@@ -71,7 +72,7 @@ function verifySameOriginForCookieMutation(
   if (typeof originHeader !== 'string' || originHeader === '') {
     return;
   }
-  const forwardedHost = headers['x-forwarded-host'];
+  const forwardedHost = trustProxy ? headers['x-forwarded-host'] : undefined;
   const rawHost =
     typeof forwardedHost === 'string'
       ? forwardedHost.split(',')[0]?.trim()
@@ -98,7 +99,8 @@ function verifySameOriginForCookieMutation(
  */
 export function buildApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({
-    logger: { level: deps.config.nodeEnv === 'development' ? 'info' : 'warn' }
+    logger: { level: deps.config.nodeEnv === 'development' ? 'info' : 'warn' },
+    trustProxy: deps.config.trustProxy === true
   });
 
   app.decorate('db', deps.db);
@@ -143,7 +145,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
 
     if (auth.method === 'cookie') {
-      verifySameOriginForCookieMutation(request.headers, request.method);
+      verifySameOriginForCookieMutation(request.headers, request.method, deps.config.trustProxy === true);
     }
 
     if (PUBLIC_AUTH_ROUTES.has(`${request.method} ${routeUrl}`)) {

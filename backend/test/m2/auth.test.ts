@@ -52,6 +52,14 @@ describe('鉴权中间件', () => {
   });
 });
 
+describe('TRUST_PROXY 默认值', () => {
+  it('默认关闭，显式配置优先', () => {
+    expect(loadConfig({ NODE_ENV: 'test' }).trustProxy).toBe(false);
+    expect(loadConfig({ NODE_ENV: 'test', TRUST_PROXY: 'true' }).trustProxy).toBe(true);
+    expect(loadConfig({ NODE_ENV: 'test', TRUST_PROXY: 'false' }).trustProxy).toBe(false);
+  });
+});
+
 describe('AUTH_ALLOW_REGISTER 默认值', () => {
   it('生产默认关闭，非生产默认开启，显式配置优先', () => {
     expect(loadConfig({ NODE_ENV: 'production' }).authAllowRegister).toBe(false);

@@ -60,6 +60,7 @@ docker compose up --build
 | `AUTH_ALLOW_REGISTER` | 生产 `false` / 非生产 `true`（docker compose 演示容器显式默认 `true`，属演示例外） | 是否开放自助注册；未预置管理员且开放注册时，首个账号自动成为 `admin`，其余为 `user`，数据按 `userId` 严格隔离 | 已实现（`POST /api/auth/register`） |
 | `AUTH_SESSION_TTL_SEC` | `604800`（7 天） | SQLite `auth_sessions` 持久化会话与 `HttpOnly` Cookie 有效期（秒） | 已实现 |
 | `AUTH_COOKIE_SECURE` | `false` | 强制 Cookie 携带 `Secure`（或由 `X-Forwarded-Proto: https` 自动开启） | 已实现 |
+| `TRUST_PROXY` | `false` | 是否信任反向代理的 `X-Forwarded-For` / `X-Forwarded-Host`；仅部署在可信反代后时设为 `true`，否则按 `Host` 校验同源写请求 | 已实现 |
 | `AUTH_ADMIN_USERNAME` / `AUTH_ADMIN_PASSWORD` / `AUTH_ADMIN_PASSWORD_HASH` | 空 | 可选启动期预置管理员（绑定 `DEMO_USER_ID`，密码使用 Node 原生 `scrypt` 加盐哈希） | 已实现（`seedAdminAccount`） |
 | `DEMO_USER_ID` | `u_001` | Bearer 兼容模式与开发免密模式的默认用户；多用户 Cookie 会话各自使用独立 `userId` | 已实现（服务端校验 + 前端 `VITE_DEMO_USER_ID`） |
 | `APP_AUTH_TOKEN` | `change-me` | 兼容 Bearer 鉴权令牌；非占位值时可通过 `Authorization: Bearer` 接入，或与 Cookie 会话并行使用 | 已实现（`/api/*` 双轨校验） |

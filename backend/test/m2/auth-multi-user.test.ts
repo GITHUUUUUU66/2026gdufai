@@ -575,6 +575,65 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
     expect(bearerRes.statusCode).toBe(200);
   });
 
+  it('未开启 TRUST_PROXY 时不信任 X-Forwarded-Host，跨站 Origin 仍被拒绝', async () => {
+    const { app } = setup({ trustProxy: false });
+    const register = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: { username: 'proxy_admin_off', password: 'proxy-password-123' }
+    });
+    expect(register.statusCode).toBe(201);
+    const cookie = extractCookie(register.headers['set-cookie']);
+
+    const blocked = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sessions/revoke-others',
+      headers: {
+        host: 'localhost:3000',
+        'x-forwarded-host': 'evil.example',
+        origin: 'https://evil.example',
+        cookie
+      }
+    });
+    expect(blocked.statusCode).toBe(403);
+    expect(blocked.json()).toMatchObject({ error: { code: 'FORBIDDEN' } });
+  });
+
+  it('开启 TRUST_PROXY 时按受信反代 Host 校验 Origin', async () => {
+    const { app } = setup({ trustProxy: true });
+    const register = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: { username: 'proxy_admin_on', password: 'proxy-password-123' }
+    });
+    const cookie = extractCookie(register.headers['set-cookie']);
+
+    const allowed = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sessions/revoke-others',
+      headers: {
+        host: 'localhost:3000',
+        'x-forwarded-host': 'app.example',
+        origin: 'https://app.example',
+        cookie
+      }
+    });
+    expect(allowed.statusCode).toBe(200);
+
+    const blocked = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sessions/revoke-others',
+      headers: {
+        host: 'localhost:3000',
+        'x-forwarded-host': 'app.example',
+        origin: 'https://evil.example',
+        cookie
+      }
+    });
+    expect(blocked.statusCode).toBe(403);
+    expect(blocked.json()).toMatchObject({ error: { code: 'FORBIDDEN' } });
+  });
+
   it('迁移 004 将旧全局幂等键回填为 userId 命名空间，孤立追问记录保持原键', () => {
     const dir = mkdtempSync(join(tmpdir(), 'm2-idem-migration-'));
     const path = join(dir, 'legacy.db');

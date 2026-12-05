@@ -757,3 +757,21 @@
 - **验证**：`pnpm --filter backend test` 442 例通过；`pnpm --filter backend typecheck` 通过；`pnpm -r lint` 通过
 - **人工审核**：待其他协作者复核（作者不能自审）
 - **遗留问题**：#112 中 P1-4 `trustProxy`/CSRF、P1-7 审计卡片、P2 边界项与文档同步仍待处理
+
+### LOG-Tarnishedtaffy-20261205-12
+
+- **时间**：2026-12-05 16:45（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：基础架构 / 鉴权 / `fix/auth-trust-proxy` / 待建（Refs #112 P1-4）
+- **任务**：落地 `TRUST_PROXY`，修正反代头信任边界与 Cookie 写请求同源校验
+- **关键提示词**：「按这个方案开始修复 B1 跨月退款和 B2 trustProxy 问题」
+- **代理做了什么**：
+  - 先补失败用例：`auth.test.ts` 覆盖 `TRUST_PROXY` 默认 `false` 与显式 `true`；`auth-multi-user.test.ts` 覆盖未开启时伪造 `X-Forwarded-Host` 仍应 403、开启时按受信反代 Host 放行、Origin 不匹配仍 403
+  - `backend/src/config/index.ts` 新增 `trustProxy`（`TRUST_PROXY=true` 开启，默认关闭）并写入 `AppConfig`
+  - `backend/src/app.ts` 把 `trustProxy` 传给 Fastify，并让 `verifySameOriginForCookieMutation` 仅在开启时读取 `X-Forwarded-Host`
+  - `backend/src/modules/auth/routes.ts` 的 `X-Forwarded-Proto` 判断同样受 `trustProxy` 控制
+  - `.env.example` 与 README 环境变量表补 `TRUST_PROXY=false` 说明
+- **决策**：保留契约 §2.14.9「缺失 Origin 的脚本请求放行」不变，避免破坏非浏览器客户端；只修正「不可信反代头」边界。`trustProxy` 采用布尔开关，默认关闭；仅部署在可信反代后时显式设为 `true`
+- **验证**：`pnpm -r typecheck` 通过；`pnpm -r lint` 通过；`pnpm -r test` 全绿（backend 44 文件 443 例、frontend 33 文件 180 例）
+- **人工审核**：待其他协作者复核（作者不能自审）
+- **遗留问题**：契约 §2.14.10 的 `TRUST_PROXY` 行与 §2.13 文档同步留待 C 文档任务；#112 其余 P2 边界项未处理

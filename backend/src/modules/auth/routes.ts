@@ -30,7 +30,7 @@ function clientMeta(request: FastifyRequest): RequestClientMeta {
 }
 
 function isSecureCookie(request: FastifyRequest): boolean {
-  const proto = request.headers['x-forwarded-proto'];
+  const proto = request.server.config.trustProxy === true ? request.headers['x-forwarded-proto'] : undefined;
   const forwardedHttps =
     typeof proto === 'string' && proto.split(',')[0]?.trim().toLowerCase() === 'https';
   return request.server.config.authCookieSecure === true || forwardedHttps;

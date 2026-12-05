@@ -40,6 +40,8 @@ export interface AppConfig {
   readonly authSessionTtlSec?: number;
   /** Cookie 是否强制附加 Secure（HTTPS/反代会自动附加）。 */
   readonly authCookieSecure?: boolean;
+  /** 是否信任反向代理的 X-Forwarded-* 头（默认 false）。 */
+  readonly trustProxy?: boolean;
   /** 可选启动期预设管理员用户名。 */
   readonly authAdminUsername?: string | null;
   /** 可选启动期预设管理员明文密码（仅未配置 hash 时使用）。 */
@@ -85,6 +87,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       : env.AUTH_REQUIRED === 'false'
         ? false
         : nodeEnv !== 'test';
+  const trustProxy = env.TRUST_PROXY === 'true';
   const authAllowRegister =
     env.AUTH_ALLOW_REGISTER === 'true'
       ? true
@@ -102,6 +105,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     authAllowRegister,
     authSessionTtlSec: readPositiveInt(env.AUTH_SESSION_TTL_SEC, 7 * 24 * 3600, 'AUTH_SESSION_TTL_SEC'),
     authCookieSecure: env.AUTH_COOKIE_SECURE === 'true',
+    trustProxy,
     authAdminUsername: readOptionalTrimmed(env.AUTH_ADMIN_USERNAME),
     authAdminPassword: readOptionalTrimmed(env.AUTH_ADMIN_PASSWORD),
     authAdminPasswordHash: readOptionalTrimmed(env.AUTH_ADMIN_PASSWORD_HASH),
