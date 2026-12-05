@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AppError } from '../../shared/errors.ts';
 import { clearSessionCookie, serializeSessionCookie } from './crypto.ts';
-import type { AuthRateLimiter } from './rate-limit.ts';
+import type { AuthRateLimitCheck, AuthRateLimiter } from './rate-limit.ts';
 import { countAuthAccounts } from './repository.ts';
 import {
   getUserSessions,
@@ -34,6 +34,15 @@ function isSecureCookie(request: FastifyRequest): boolean {
   const forwardedHttps =
     typeof proto === 'string' && proto.split(',')[0]?.trim().toLowerCase() === 'https';
   return request.server.config.authCookieSecure === true || forwardedHttps;
+}
+
+function rateLimitedError(limit: AuthRateLimitCheck): AppError {
+  return new AppError(
+    'AUTH_RATE_LIMITED',
+    429,
+    `尝试过于频繁，请在 ${limit.retryAfterSec} 秒后重试`,
+    { details: { retryAfterSec: limit.retryAfterSec } }
+  );
 }
 
 /** 注册 DSH 风格账号密码认证与多设备会话管理路由。 */
@@ -77,14 +86,14 @@ export async function registerAuthRoutes(
     const limiterKey = `register:${clientIp}`;
     const successKey = `register-success:${clientIp}`;
     if (limiter) {
-      const blocked = [limiter.check(limiterKey), limiter.check(successKey)].find((limit) => !limit.allowed);
-      if (blocked) {
-        throw new AppError(
-          'AUTH_RATE_LIMITED',
-          429,
-          `尝试过于频繁，请在 ${blocked.retryAfterSec} 秒后重试`,
-          { details: { retryAfterSec: blocked.retryAfterSec } }
-        );
+      const failureLimit = limiter.beginAttempt(limiterKey);
+      if (!failureLimit.allowed) {
+        throw rateLimitedError(failureLimit);
+      }
+      const successLimit = limiter.beginAttempt(successKey);
+      if (!successLimit.allowed) {
+        limiter.cancelAttempt(limiterKey);
+        throw rateLimitedError(successLimit);
       }
     }
     try {
@@ -115,6 +124,7 @@ export async function registerAuthRoutes(
       });
     } catch (error) {
       limiter?.recordFailure(limiterKey);
+      limiter?.cancelAttempt(successKey);
       throw error;
     }
   });

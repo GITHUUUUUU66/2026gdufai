@@ -279,6 +279,51 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
     });
   });
 
+  it('限流器同步预占，在并发结果落账前只放行 5 次尝试', () => {
+    const limiter = createAuthRateLimiter({ maxAttempts: 5, windowMs: 60_000, lockMs: 60_000 });
+    const results = Array.from({ length: 6 }, () => limiter.beginAttempt('203.0.113.10', 'alice'));
+    expect(results.filter((result) => result.allowed)).toHaveLength(5);
+    expect(results[5]).toMatchObject({ allowed: false });
+  });
+
+  it('并发登录失败请求不会突破 5 次限流', async () => {
+    const { app } = setup();
+    await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: { username: 'concurrent_login', password: 'secret-pass1' }
+    });
+
+    const responses = await Promise.all(
+      Array.from({ length: 6 }, (_, i) =>
+        app.inject({
+          method: 'POST',
+          url: '/api/auth/login',
+          payload: { username: 'concurrent_login', password: `wrong-${i}` }
+        })
+      )
+    );
+    const statuses = responses.map((response) => response.statusCode);
+    expect(statuses.filter((status) => status === 401)).toHaveLength(5);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(1);
+  });
+
+  it('并发注册不会突破成功次数上限', async () => {
+    const { app } = setup();
+    const responses = await Promise.all(
+      Array.from({ length: 6 }, (_, i) =>
+        app.inject({
+          method: 'POST',
+          url: '/api/auth/register',
+          payload: { username: `concurrent_reg_${i}`, password: 'password123' }
+        })
+      )
+    );
+    const statuses = responses.map((response) => response.statusCode);
+    expect(statuses.filter((status) => status === 201)).toHaveLength(5);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(1);
+  });
+
   it('普通用户不能修改全站类别，admin 可以', async () => {
     const { app } = setup();
     const alice = await app.inject({

@@ -1094,3 +1094,20 @@
 - **验证**：`main@23a0b31` CI（install / typecheck / lint / test / build + Docker build / smoke）通过；`git grep` 未发现硬编码密钥；`git status` 干净；本次文档 PR 由 CI 校验
 - **人工审核**：待另一位协作者复核（作者不能自审，不自行 approve / merge）
 - **遗留问题**：#79 的手机真机复测、答辩 PPT；#6 真实 AI 语音/完整追问验收；非阻塞增强见 PROBLEMS_AND_GAPS
+
+### LOG-Tarnishedtaffy-20261205-32
+
+- **时间**：2026-12-05 22:25（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：auth / `fix/auth-rate-limit-concurrency` / 待建（LOG-31 属 #147 定稿收口，本条为后续修复）
+- **任务**：修复 #146 审查发现的并发限流绕过：异步 scrypt 让 `beginAttempt` 与 `recordFailure`/`recordSuccess` 之间出现 await 窗口，同一 IP 的并发请求可在结果落账前全部通过检查
+- **代理做了什么**：
+  - `rate-limit.ts`：`RateBucket` 增加 `pending`；`check` 改为 `beginAttempt`，同步检查并预占在途额度；`recordFailure` / `recordSuccess` 落账时消费预占；新增 `cancelAttempt`；`reset` 释放预占并清空失败/成功计数
+  - `routes.ts`：注册失败桶与成功桶分别同步预占；成功桶阻塞时释放失败桶预占；异常路径释放成功桶预占
+  - `service.ts`：登录改用 `beginAttempt`
+  - 新增测试：限流器 6 次同步预占只放行 5 次、6 条并发登录失败、6 条并发注册
+  - 契约 §2.14.11 补充并发预占口径
+- **决策**：采用「同步预占 + 结果落账」而不是在 await 前直接记失败，避免正确密码的成功登录被误计失败；预占按窗口过期，异常退出不会永久占用额度
+- **验证**：`pnpm install --frozen-lockfile`、`pnpm --filter @gduf/backend typecheck`、`lint`、全量 `test`（45 文件 / 460 用例）均通过；并发登录、并发注册与限流器预占用例已覆盖
+- **人工审核**：待另一位协作者复核（作者不能自审）
+- **遗留问题**：多实例共享限流仍为后续项，单实例内已覆盖并发突发

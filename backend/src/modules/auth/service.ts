@@ -265,7 +265,7 @@ export async function loginWithPassword(
     invalidAuth('请输入密码', 'password');
   }
   const username = input.username.trim();
-  const limit = rateLimiter.check(meta.ipAddress, username);
+  const limit = rateLimiter.beginAttempt(meta.ipAddress, username);
   if (!limit.allowed) {
     throw new AppError('AUTH_RATE_LIMITED', 429, `尝试过于频繁，请在 ${limit.retryAfterSec} 秒后重试`, {
       details: { retryAfterSec: limit.retryAfterSec }
