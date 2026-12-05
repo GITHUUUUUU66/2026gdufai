@@ -80,6 +80,49 @@ it('编辑历史预算时保留 101–200 的附加阈值', async () => {
   }
 });
 
+it('历史附加阈值可编辑删除，删除后不再提交', async () => {
+  const mounted = mountUi(BudgetForm, {
+    month: '2026-11',
+    categories,
+    editing: { ...novemberBudget, alertThresholds: [80, 100, 120] },
+  });
+  try {
+    await settle();
+    expect(findNode(mounted.root, 'budget-extra-threshold-0').value).toBe('120');
+    await dispatch(findNode(mounted.root, 'budget-extra-remove-0'), 'click');
+    expect(allNodes(mounted.root).some(node => node.props.id === 'budget-extra-threshold-0')).toBe(false);
+
+    const form = allNodes(mounted.root).find(node => node.kind === 'form')!;
+    await dispatch(form, 'submit');
+    await settle();
+    expect(putBudget).toHaveBeenCalledWith(
+      expect.objectContaining({ alertThresholds: [80, 100] })
+    );
+  } finally {
+    mounted.unmount();
+  }
+});
+
+it('去重后超过 5 个阈值时提示并阻止提交，不静默截断', async () => {
+  const mounted = mountUi(BudgetForm, {
+    month: '2026-11',
+    categories,
+    editing: { ...novemberBudget, alertThresholds: [10, 20, 30, 40, 50, 60] },
+  });
+  try {
+    await settle();
+    expect(visibleText(mounted.root)).toContain('最多 5 个');
+    const submitBtn = allNodes(mounted.root).find(node => node.kind === 'button' && node.props.type === 'submit')!;
+    expect(submitBtn.props.disabled).toBe(true);
+
+    const form = allNodes(mounted.root).find(node => node.kind === 'form')!;
+    await dispatch(form, 'submit');
+    expect(putBudget).not.toHaveBeenCalled();
+  } finally {
+    mounted.unmount();
+  }
+});
+
 it('预算进度按分向下取整，normal 状态不会显示成 80%', async () => {
   vi.mocked(getBudgets).mockImplementation(async (month) => (month === '2026-11'
     ? [{ ...novemberBudget, amountCents: 50000, spentCents: 39999, remainingCents: 10001, usageRatio: 0.8, level: 'normal' }]

@@ -15,9 +15,9 @@ const earlyEnabled = ref(true);
 const earlyInput = ref('80');
 const fullEnabled = ref(true);
 const fullInput = ref('100');
-const extraThresholds = ref<number[]>([]);
-const saving = ref(false);
-const actionError = ref<string | null>(null);
+const extraThresholds = ref<Array<{ id: number; value: string }>>([]); let extraThresholdSeq = 0;
+const toExtraRows = (values: readonly number[]) => values.map(value => ({ id: extraThresholdSeq++, value: String(value) }));
+const saving = ref(false); const actionError = ref<string | null>(null);
 
 const expenseCategories = computed(() => props.categories.filter(c => c.kind === 'expense' && c.isActive));
 
@@ -32,6 +32,8 @@ function validateThreshold(enabled: boolean, raw: string): { valid: boolean; val
 
 const earlyCheck = computed(() => validateThreshold(earlyEnabled.value, String(earlyInput.value ?? '')));
 const fullCheck = computed(() => validateThreshold(fullEnabled.value, String(fullInput.value ?? '')));
+const extraChecks = computed(() => extraThresholds.value.map(row =>
+  row.value.trim() === '' ? { valid: true, value: null, error: null } : validateThreshold(true, row.value)));
 const amountError = computed(() => {
   const raw = String(formAmountYuan.value ?? '').trim();
   if (!raw) return null;
@@ -39,16 +41,19 @@ const amountError = computed(() => {
   const cents = yuanToCents(raw);
   return cents === null || cents <= 0 ? '请输入大于 0 的预算金额' : null;
 });
-const thresholdError = computed(() => earlyCheck.value.error ?? fullCheck.value.error);
-const hasZeroHint = computed(() =>
-  (earlyEnabled.value && earlyCheck.value.value === 0) || (fullEnabled.value && fullCheck.value.value === 0),
-);
+const activeThresholds = computed(() => [...new Set([earlyCheck.value, fullCheck.value, ...extraChecks.value]
+  .filter(check => check.valid && check.value !== null && check.value > 0).map(check => check.value as number))].sort((a, b) => a - b));
+const thresholdError = computed(() => earlyCheck.value.error ?? fullCheck.value.error
+  ?? extraChecks.value.find(check => check.error)?.error
+  ?? (activeThresholds.value.length > 5 ? '提醒阈值去重后最多 5 个' : null));
+const hasZeroHint = computed(() => (earlyEnabled.value && earlyCheck.value.value === 0)
+  || (fullEnabled.value && fullCheck.value.value === 0) || extraChecks.value.some(check => check.value === 0));
 const canSubmit = computed(() => {
   const raw = String(formAmountYuan.value ?? '').trim();
   const cents = yuanToCents(raw);
   if (!raw || amountError.value || cents === null || cents <= 0) return false;
-  if (!earlyCheck.value.valid || !fullCheck.value.valid) return false;
-  return formScope.value !== 'category' || formCategoryId.value !== null;
+  if (!earlyCheck.value.valid || !fullCheck.value.valid || extraChecks.value.some(check => !check.valid)) return false;
+  return activeThresholds.value.length <= 5 && (formScope.value !== 'category' || formCategoryId.value !== null);
 });
 
 function resetForm(): void {
@@ -56,6 +61,8 @@ function resetForm(): void {
   earlyEnabled.value = true; earlyInput.value = '80'; fullEnabled.value = true; fullInput.value = '100';
   extraThresholds.value = []; actionError.value = null;
 }
+
+function removeExtraThreshold(id: number): void { extraThresholds.value = extraThresholds.value.filter(row => row.id !== id); }
 
 async function submit(): Promise<void> {
   if (saving.value) return;
@@ -65,10 +72,7 @@ async function submit(): Promise<void> {
   if (cents === null || cents <= 0) { actionError.value = '请输入大于 0 的预算金额'; return; }
   if (thresholdError.value) { actionError.value = thresholdError.value; return; }
   if (formScope.value === 'category' && formCategoryId.value === null) { actionError.value = '请选择类别预算的类别'; return; }
-  const rawList = [...extraThresholds.value];
-  if (earlyCheck.value.value !== null && earlyCheck.value.value > 0) rawList.push(earlyCheck.value.value);
-  if (fullCheck.value.value !== null && fullCheck.value.value > 0) rawList.push(fullCheck.value.value);
-  const alertThresholds = [...new Set(rawList.filter(v => v >= 1 && v <= 200))].sort((a, b) => a - b).slice(0, 5);
+  const alertThresholds = activeThresholds.value;
   saving.value = true;
   try {
     await putBudget({ month: props.month, scope: formScope.value, categoryId: formScope.value === 'total' ? null : formCategoryId.value, amountCents: cents, alertThresholds });
@@ -97,13 +101,13 @@ watch(() => props.editing, (budget) => {
     const over100 = sorted.filter(v => v > 100);
     if (under100.length > 0) {
       earlyEnabled.value = true; earlyInput.value = String(under100[0]);
-      if (has100) { fullEnabled.value = true; fullInput.value = '100'; extraThresholds.value = [...under100.slice(1), ...over100]; }
-      else if (under100.length >= 2) { fullEnabled.value = true; fullInput.value = String(under100[1]); extraThresholds.value = [...under100.slice(2), ...over100]; }
-      else { fullEnabled.value = false; fullInput.value = '100'; extraThresholds.value = over100; }
+      if (has100) { fullEnabled.value = true; fullInput.value = '100'; extraThresholds.value = toExtraRows([...under100.slice(1), ...over100]); }
+      else if (under100.length >= 2) { fullEnabled.value = true; fullInput.value = String(under100[1]); extraThresholds.value = toExtraRows([...under100.slice(2), ...over100]); }
+      else { fullEnabled.value = false; fullInput.value = '100'; extraThresholds.value = toExtraRows(over100); }
     } else {
       earlyEnabled.value = false; earlyInput.value = '80';
       fullEnabled.value = has100; fullInput.value = '100';
-      extraThresholds.value = over100;
+      extraThresholds.value = toExtraRows(over100);
     }
   }
   actionError.value = null;
@@ -157,9 +161,13 @@ watch(() => props.categories, () => {
           <span>%</span>
         </div>
       </div>
-      <p v-if="extraThresholds.length > 0" class="field-help">已保留历史附加阈值：{{ extraThresholds.map(v => `${v}%`).join(' / ') }}</p>
-      <p v-if="hasZeroHint" class="field-help">0% 表示关闭该项提醒；输入范围为 0–200 整数。</p>
-      <p v-else class="field-help">支持直接修改 0–200 整数；取消勾选或设为 0 可关闭对应提醒。</p>
+      <div v-for="(row, index) in extraThresholds" :key="row.id" class="threshold-row">
+        <span class="switch-label">附加阈值</span>
+        <div class="pct-input-wrap">
+          <input :id="`budget-extra-threshold-${index}`" v-model="row.value" type="number" min="0" max="200" step="1" /><span>%</span><button :id="`budget-extra-remove-${index}`" type="button" class="btn btn-remove" @click="removeExtraThreshold(row.id)">删除</button>
+        </div>
+      </div>
+      <p class="field-help">{{ extraThresholds.length > 0 ? '附加阈值可修改或删除，留空或设为 0 不提交。' : '' }}{{ hasZeroHint ? '0% 表示关闭该项提醒；输入范围为 0–200 整数。' : '支持直接修改 0–200 整数；取消勾选或设为 0 可关闭对应提醒。' }}</p>
     </div>
 
     <p v-if="amountError || thresholdError || actionError" class="form-error" role="alert">{{ amountError ?? thresholdError ?? actionError }}</p>
@@ -188,5 +196,4 @@ watch(() => props.categories, () => {
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 .btn { min-height: var(--size-touch); padding: var(--space-2) var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: rgba(255, 255, 255, 0.05); color: var(--color-text); font: inherit; font-size: var(--text-sm); cursor: pointer; }
 .btn-primary { background: var(--color-primary); color: var(--color-primary-contrast); border-color: var(--color-primary); font-weight: 600; }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; }
-</style>
+.btn:disabled { opacity: 0.45; cursor: not-allowed; } .btn-remove { min-height: 30px; padding: 2px 8px; font-size: var(--text-xs); }</style>
