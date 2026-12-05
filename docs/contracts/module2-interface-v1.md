@@ -1,10 +1,10 @@
 # 模块 2 接口交接文档
 
 > 适用对象：模块 1（语音/文字/图片记账）、模块 3（自然语言查账）、模块 4（预算提醒，同进程）
-> 文档版本：v1.14（账单多选服务端筛选，兼容 v1.13 / v1.12 / v1.11）
-> 变更依据：contract-change issue #117（v1.14）；v1.13 审计接口随 #108 补记；v1.12 鉴权扩展（#110）；contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
+> 文档版本：v1.15（M3 助手 audit_last_month 工具，兼容 v1.14 / v1.13 / v1.12 / v1.11）
+> 变更依据：contract-change issue #120（v1.15）；contract-change issue #117（v1.14）；v1.13 审计接口随 #108 补记；v1.12 鉴权扩展（#110）；contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
 > 维护人：模块 2 负责人
-> 状态：v1.14 新增 `GET /api/transactions` 的 `categoryIds`（#117），只增不删；v1.12 已按 #110 冻结并随 PR #107 合并；v1.13 新增 §2.15 月度收支异常审计（#108）
+> 状态：v1.15 新增 §2.13 `audit_last_month` 只读工具；v1.14 新增 `GET /api/transactions` 的 `categoryIds`（#117），只增不删；v1.12 已按 #110 冻结并随 PR #107 合并；v1.13 新增 §2.15 月度收支异常审计（#108）
 
 ---
 
@@ -694,10 +694,11 @@ POST /api/transactions/tx_xxx/void
 
 `POST /api/assistant/chat` 供「问问其喵」在真实模式下（`VITE_USE_MOCK=false`）由服务端驱动多轮自然语言对话、账务分析与对话式草稿生成。
 
-- 鉴权沿用 §0.1 的 `APP_AUTH_TOKEN` Bearer 校验；服务端工具查询的用户作用域固定为 `DEMO_USER_ID`，不接受客户端传入 `userId`。
+- 鉴权沿用 §0.1 的 `APP_AUTH_TOKEN` Bearer 校验；服务端工具查询的用户作用域固定为当前已认证 `userId`（开放演示模式为 `DEMO_USER_ID`），不接受客户端传入 `userId`。
 - 服务端通过 OpenAI / DeepSeek **Responses 协议**（`POST {LLM_API_BASE_URL}/responses`，不使用 `/chat/completions`）调用配置的外部 LLM，并在请求体显式携带 `store: false`（DeepSeek `/v1/responses` 已实测支持，用于阻止上游持久化账单/预算对话；若配置第三方兼容网关则取决于该网关对 `store` 的支持）。
 - 隐私与数据外发范围：仅在真实模式下且用户主动发起对话时，服务端才会把 `messages`、当前日期/类别字典以及模型按需通过受控工具读取的统计摘要、账单列表、预算进度与记账成长数据发送给配置的 LLM 接口；严禁外发密钥、`sourceRef` 宿主机路径或他用户数据。
-- 受控工具（服务端只读 M2/M4 或调用 M1 抽取，**严禁直接写库或调用 `/api/transactions/import`**）：`get_categories`、`query_stats`、`list_transactions`（支持 `keyword` 透传 §2.3 关键词汇总与 `rawText` 截断预览）、`get_budgets`、`get_recording_progress`、`create_capture_draft`。
+- 受控工具（服务端只读 M2/M4 或调用 M1 抽取，**严禁直接写库或调用 `/api/transactions/import`**）：`get_categories`、`query_stats`、`list_transactions`（支持 `keyword` 透传 §2.3 关键词汇总与 `rawText` 截断预览）、`get_budgets`、`get_recording_progress`、`audit_last_month`（v1.15 新增，见下）、`create_capture_draft`。
+- `audit_last_month`（v1.15）：可选参数 `month`（`YYYY-MM`）必须是早于当前月份的完整自然月，缺省为上海时区上一个完整自然月；复用 §2.15 的计算口径与阈值，返回 `month`、`status`、`baselineMonths`、`availableBaselineMonths`、`summary`、`expenseAboveMedian`、`incomeBelowMedian`、`newIncomeCategories`、`thresholds` 与 `meta`，金额字段同时给出整数分与元字符串；只读且按当前 `userId` 隔离，不写库。
 
 请求体（`application/json`）：
 
@@ -1042,7 +1043,7 @@ POST /api/transactions/tx_xxx/void
 
 - 本版本不新增表、不新增列、不写 `anomaly_flag`：审计结果实时计算，不改变账单落库语义。
 - 单笔异常标记 / `anomalyReasons` 不在本版本范围，如需启用另起 contract-change。
-- M3 助手工具 `audit_last_month` 在后续版本按工具契约接入，本版本不暴露给模型。
+- M3 助手工具 `audit_last_month` 已在 v1.15 按 §2.13 接入，仅复用本节的只读计算结果。
 
 ## 3. 数据字典（预设分类，ID 固定）
 
@@ -1121,7 +1122,7 @@ POST /api/transactions/tx_xxx/void
 
 ## 5. 变更与沟通约定
 
-1. 本文档对应 `contract v1.x`（当前 **v1.14**，contract-change issue #117；v1.13 审计随 #108 补记；v1.12 已按 #110 冻结），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
+1. 本文档对应 `contract v1.x`（当前 **v1.15**，contract-change issue #120；#117 为 v1.14；v1.13 审计随 #108 补记；v1.12 已按 #110 冻结），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
    - v1.2：`DUPLICATE_RECORD` 严重度由 `blocking` 改为 `warning`，与 §1.4「按成功处理」一致；
    - v1.2：`FUTURE_TIME` 增加 5 分钟时钟容差，把「未来」的判定边界写死；
    - v1.2：`occurredAt` 要求真实日历日期，拒绝 `2026-02-31` 这类 V8 会静默滚动的输入；
@@ -1137,6 +1138,7 @@ POST /api/transactions/tx_xxx/void
    - v1.12：§0.1 与 §2.14 新增 DSH 风格多用户账号密码认证与 SQLite `auth_sessions` 设备会话管理（`/api/auth/*`），§2.6 只增不删地新增 `INVALID_AUTH_INPUT`、`AUTH_USERNAME_TAKEN`、`AUTH_RATE_LIMITED`、`AUTH_REGISTRATION_DISABLED`、`AUTH_SESSION_NOT_FOUND`、`FORBIDDEN`，同时完整兼容既有 `APP_AUTH_TOKEN` Bearer 与 `DEMO_USER_ID`。
    - v1.13：新增 §2.15 月度收支异常审计 `GET /api/audit/monthly`——按类别 × 方向对比「审计月」与「最近 N 个有有效账单月份」的中位数，返回支出高于中位数、收入低于中位数与新增收入类别（含金额、差额、百分比）；同时新增 7 个 `AUDIT_*` 阈值环境变量（响应回显）。只增不删，不写 `anomaly_flag`（#108）。
    - v1.14：§2.3 `GET /api/transactions` 新增可选参数 `categoryIds`（逗号分隔正整数，与 `categoryId` 互斥，去重后最多 50 个，超限返回 `422 INVALID_QUERY_PARAM` 且 `field: "categoryIds"`）与响应 `filter.categoryIds`；§2.2 `GET /api/stats` 的 `categoryIds` 同样受去重后最多 50 个约束；前端多选类别与关键词搜索改由服务端筛选，游标与 `summary` 口径不变（#117）。
+   - v1.15：§2.13 新增受控只读工具 `audit_last_month`，复用 §2.15 月度审计口径，支持可选 `month`，按当前用户隔离（#120）。
 2. 模块 2 的实现在 `backend/` 下，接口以本文档为准；代码合并后如有差异，以代码为准并同步更新本文档。
 3. 模块 1 / 3 需要新增字段或接口（比如「按商户统计」），先在群里提，确认后由模块 2 加，**不要各自约定后直接改**。
 4. 联调问题优先带三样东西：`batchId` / `recordId` / 接口返回原文，方便直接查 `intake_log`。

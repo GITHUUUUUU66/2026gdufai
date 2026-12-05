@@ -116,7 +116,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     db: deps.db,
     userId: deps.config.demoUserId,
     client: deps.assistantClient ?? createResponsesClient(aiConfig, globalThis.fetch, app.log),
-    captureExtractor
+    captureExtractor,
+    auditConfig: deps.config.audit
   });
 
   // 鉴权：支持 SQLite auth_sessions HttpOnly Cookie 与兼容 Bearer Token，放行非 API 与未知路由 404。

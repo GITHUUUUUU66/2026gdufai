@@ -1,3 +1,4 @@
+import type { AuditConfig } from '../../config/audit.ts';
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../shared/errors.ts';
 import { toShanghaiDate } from '../../shared/time.ts';
@@ -21,6 +22,8 @@ export interface AssistantServiceDeps {
   readonly client: AssistantResponsesClient;
   readonly captureExtractor: CaptureExtractor;
   readonly maxToolRounds?: number;
+  /** 月度审计阈值；缺省时工具内使用契约默认值。 */
+  readonly auditConfig?: AuditConfig;
 }
 
 /** AI 助手对话服务接口。 */
@@ -78,7 +81,8 @@ export function createAssistantService(deps: AssistantServiceDeps): AssistantSer
             userId: request.userId ?? deps.userId,
             sentAt: request.sentAt,
             captureExtractor: deps.captureExtractor,
-            collectedDrafts
+            collectedDrafts,
+            auditConfig: deps.auditConfig
           });
           input.push({
             type: 'function_call_output',

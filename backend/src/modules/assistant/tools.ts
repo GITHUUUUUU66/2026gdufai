@@ -1,6 +1,8 @@
+import { DEFAULT_AUDIT_CONFIG, type AuditConfig } from '../../config/audit.ts';
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../shared/errors.ts';
 import { formatCents } from '../../shared/money.ts';
+import { buildMonthlyAudit } from '../audit/index.ts';
 import { listBudgets } from '../budget/index.ts';
 import type { CaptureDraft, CaptureExtractor } from '../capture/index.ts';
 import { listCategoryItems } from '../ledger/repository.ts';
@@ -21,6 +23,8 @@ export interface AssistantToolContext {
   readonly sentAt: string;
   readonly captureExtractor: CaptureExtractor;
   readonly collectedDrafts: CaptureDraft[];
+  /** 月度审计阈值；缺省使用契约默认值。 */
+  readonly auditConfig?: AuditConfig;
 }
 
 const DEFAULT_TRANSACTION_LIMIT = 10;
@@ -116,6 +120,19 @@ export const ASSISTANT_TOOLS: readonly ResponsesToolDefinition[] = [
     parameters: {
       type: 'object',
       properties: {},
+      additionalProperties: false
+    }
+  },
+  {
+    type: 'function',
+    name: 'audit_last_month',
+    description:
+      '查询指定月份（缺省为上一个完整自然月）的类别级收支异常审计：支出高于历史中位数、收入低于历史中位数及新增收入类别，并返回实际生效阈值。',
+    parameters: {
+      type: 'object',
+      properties: {
+        month: { type: 'string', description: '审计月 YYYY-MM，必须早于当前月份；缺省为上一个完整自然月' }
+      },
       additionalProperties: false
     }
   },
@@ -281,6 +298,51 @@ function handleGetBudgets(args: Record<string, unknown>, ctx: AssistantToolConte
   };
 }
 
+function handleAuditLastMonth(args: Record<string, unknown>, ctx: AssistantToolContext): unknown {
+  const month = optionalString(args.month);
+  const result = buildMonthlyAudit(
+    ctx.db,
+    ctx.userId,
+    month,
+    ctx.auditConfig ?? DEFAULT_AUDIT_CONFIG,
+    new Date(ctx.sentAt)
+  );
+  const yuan = (cents: number): string => formatCents(cents);
+  const nullableYuan = (cents: number | null): string | null => (cents === null ? null : formatCents(cents));
+  const mapFinding = (finding: (typeof result.expenseAboveMedian)[number]) => ({
+    ...finding,
+    observedYuan: yuan(finding.observedCents),
+    medianYuan: yuan(finding.medianCents),
+    deltaYuan: yuan(finding.deltaCents)
+  });
+
+  return {
+    month: result.month,
+    status: result.status,
+    baselineMonths: result.baselineMonths,
+    availableBaselineMonths: result.availableBaselineMonths,
+    thresholds: result.thresholds,
+    summary: {
+      expense: {
+        ...result.summary.expense,
+        observedYuan: yuan(result.summary.expense.observedCents),
+        medianYuan: nullableYuan(result.summary.expense.medianCents),
+        deltaYuan: nullableYuan(result.summary.expense.deltaCents)
+      },
+      income: {
+        ...result.summary.income,
+        observedYuan: yuan(result.summary.income.observedCents),
+        medianYuan: nullableYuan(result.summary.income.medianCents),
+        deltaYuan: nullableYuan(result.summary.income.deltaCents)
+      }
+    },
+    expenseAboveMedian: result.expenseAboveMedian.map(mapFinding),
+    incomeBelowMedian: result.incomeBelowMedian.map(mapFinding),
+    newIncomeCategories: result.newIncomeCategories.map(mapFinding),
+    meta: result.meta
+  };
+}
+
 async function handleCreateCaptureDraft(
   args: Record<string, unknown>,
   ctx: AssistantToolContext
@@ -329,6 +391,9 @@ export async function executeAssistantTool(
         break;
       case 'get_recording_progress':
         output = buildRecordingProgress(ctx.db, ctx.userId);
+        break;
+      case 'audit_last_month':
+        output = handleAuditLastMonth(parsedArgs, ctx);
         break;
       case 'create_capture_draft':
         output = await handleCreateCaptureDraft(parsedArgs, ctx);

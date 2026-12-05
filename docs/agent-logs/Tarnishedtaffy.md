@@ -672,6 +672,25 @@
 - **人工审核**：待审核
 - **遗留问题**：M3 `audit_last_month` 工具与单笔异常 `anomaly_flag` 仍需先开 contract-change issue，未在本 PR 处理
 
+### LOG-Tarnishedtaffy-20261205-08
+
+- **时间**：2026-12-05 15:20（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M3 助手 + M2 审计 / `feat/m3-audit-last-month-tool` / 待建
+- **任务**：接手 Z_Wen 遗留的 M3 `audit_last_month` 工具
+- **关键提示词**：「先完成 Z_Wen 遗留 并且审议全部待审议的内容」
+- **代理做了什么**：
+  - 先开 contract-change issue #120，确认只增工具、不新增端点/表/列
+  - `backend/src/modules/assistant/tools.ts`：新增 `audit_last_month` 工具定义与处理器，复用 `buildMonthlyAudit`，支持可选 `month`，返回状态、基线月、汇总、三类 finding、阈值与元信息，金额分/元双写
+  - `backend/src/modules/assistant/service.ts`、`backend/src/app.ts`：把 `config.audit` 注入工具上下文
+  - `docs/contracts/module2-interface-v1.md`：§2.13 工具清单与说明、§2.15.8 兼容性、§5 升至 v1.15；同时修正「固定 DEMO_USER_ID」过期表述
+  - 新增 `backend/test/assistant/audit-tool.test.ts` 4 例：工具注册、缺省上月、用户隔离、未结束月份错误
+- **决策**：工具只读并复用 §2.15 口径，不复制规则；`month` 缺省按 `sentAt` 的上海时区上一个完整自然月；阈值从 `AppConfig.audit` 注入，测试可用默认值；契约版本用 v1.15，v1.14 留给进行中的 #117，合并时按顺序解决头部冲突
+- **验证**：`--filter backend typecheck` 通过；`--filter backend lint` exit 0；`--filter backend test` 42 文件 **421 例**全通过；`git diff --check` 待跑
+- **人工审核**：待 Tarnishedtaffy 本人之外的另一位协作者复核（作者不能自审）
+- **遗留问题**：单笔异常 `anomaly_flag` 的规则口径未定，已向项目负责人确认后再实现
+
+
 
 
 
