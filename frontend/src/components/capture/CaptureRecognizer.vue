@@ -2,6 +2,7 @@
 import { inject, onBeforeUnmount, ref, watch } from 'vue';
 import type { CaptureDraft, CaptureSnapshot } from '@gduf/capture-flow';
 import { recognize, recognizeFollowup, uploadCaptureFile, type UploadedCapture } from '../../api/capture';
+import { validateAttachment } from '../../utils/attachment';
 import CaptureMicrophone from './CaptureMicrophone.vue';
 
 const props = defineProps<{ row?: CaptureSnapshot['records'][number]; disabled: boolean }>();
@@ -29,8 +30,11 @@ onBeforeUnmount(() => { cancel(); releaseRecordingUrl(); });
 watch(() => [props.row, props.disabled], cancel, { flush: 'sync' });
 
 function setFile(next: File | null, recorded = false) {
-  cancel(); uploaded = null; error.value = ''; releaseRecordingUrl(); file.value = next;
-  if ((!next || recorded) && fileInput.value) fileInput.value.value = '';
+  cancel(); uploaded = null; error.value = ''; releaseRecordingUrl();
+  const message = next === null ? null : validateAttachment(next);
+  file.value = message === null ? next : null;
+  if ((!next || recorded || message !== null) && fileInput.value) fileInput.value.value = '';
+  if (message !== null) { error.value = message; return; }
   if (next && recorded) recordingUrl.value = URL.createObjectURL(next);
 }
 function select(event: Event) { setFile((event.target as HTMLInputElement).files?.[0] ?? null); }

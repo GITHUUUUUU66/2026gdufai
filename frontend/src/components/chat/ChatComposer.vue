@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue';
 import CaptureMicrophone from '../capture/CaptureMicrophone.vue';
+import { validateAttachment } from '../../utils/attachment';
 
 const props = withDefaults(defineProps<{
   modelValue: string;
@@ -23,6 +24,7 @@ const emit = defineEmits<{
 
 const fileInput = ref<HTMLInputElement | null>(null);
 const selectedFile = ref<File | null>(null);
+const attachError = ref('');
 const previewUrl = ref('');
 const micBusy = ref(false);
 const composing = ref(false);
@@ -38,7 +40,15 @@ onBeforeUnmount(() => revokePreview());
 
 function attachFile(file: File | null): void {
   revokePreview();
+  const error = file === null ? null : validateAttachment(file);
+  if (error !== null) {
+    selectedFile.value = null;
+    if (fileInput.value) fileInput.value.value = '';
+    attachError.value = error;
+    return;
+  }
   selectedFile.value = file;
+  attachError.value = '';
   if (!file && fileInput.value) fileInput.value.value = '';
   if (file && file.type.startsWith('image/') && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
     previewUrl.value = URL.createObjectURL(file);
@@ -51,6 +61,9 @@ function onFileChange(ev: Event): void {
 
 function onRecorded(file: File): void {
   micOpen.value = false;
+  const error = validateAttachment(file);
+  if (error !== null) { attachError.value = error; return; }
+  attachError.value = '';
   emit('submitAttachment', file, props.modelValue);
   if (props.modelValue.trim()) emit('update:modelValue', '');
 }
@@ -90,6 +103,8 @@ function onKeydown(ev: KeyboardEvent): void {
     <div v-if="micOpen" class="mic-tray">
       <CaptureMicrophone :disabled="busy" @working="micBusy = $event" @recorded="onRecorded" />
     </div>
+
+    <p v-if="attachError" class="attach-error" role="alert">{{ attachError }}</p>
 
     <div class="composer-row">
       <input
@@ -147,6 +162,7 @@ function onKeydown(ev: KeyboardEvent): void {
 .attach-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attach-rm { width: 24px; height: 24px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.12); color: inherit; cursor: pointer; }
 .mic-tray { padding: 4px 6px; border-radius: var(--radius-md); background: rgba(255, 255, 255, 0.04); }
+.attach-error { margin: 0; font-size: var(--text-xs); color: var(--color-danger); }
 .composer-row { display: flex; align-items: flex-end; gap: 8px; }
 textarea { flex: 1; min-width: 0; min-height: 36px; max-height: 132px; padding: 7px 4px; border: 0; background: transparent; color: var(--cosmos-lunar); font: inherit; font-size: var(--text-sm); line-height: 1.5; resize: none; outline: none; }
 textarea::placeholder { color: var(--cosmos-slate); }
