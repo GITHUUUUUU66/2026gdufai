@@ -971,3 +971,20 @@
 - **验证**：后端 `tsc --noEmit` + `eslint` + `vitest run` 全绿（45 文件 **456 例**）；前端 `vue-tsc --noEmit` + `vitest run` 全绿（36 文件 **197 例**，新增 1 例）；`ChatInlineDraftCard.vue` 177 行，静态扫描通过
 - **人工审核**：待复核（作者不能自审）
 - **遗留问题**：待办 C–E 待处理
+
+### LOG-Tarnishedtaffy-20261205-25
+
+- **时间**：2026-12-05 18:49（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 前端 / `fix/fe-capture-confirmed-row-refresh` / 待建
+- **任务**：核对台编辑或作废已入库账单后刷新快照对应行（待办 C）
+- **关键提示词**：「CaptureView.vue L23 附近：编辑/作废后刷新快照对应行，补测试」
+- **代理做了什么**：
+  - `frontend/src/components/capture/capture-form.ts`：新增 `applyConfirmedEditToSnapshot()`，把 `PatchedTransaction` 的金额/商户/方向/时间/类别合并回快照对应行
+  - `frontend/src/views/CaptureView.vue`：`onConfirmedPatched` 用新快照替换当前快照；新增 `onConfirmedVoided` 记录作废账单 id
+  - `frontend/src/components/capture/CaptureDraftCard.vue`：新增 `voided` 属性，作废后标题显示「已作废」并隐藏「修改已入库账单」按钮
+  - `frontend/app-redesign-fixes.test.ts`：新增用例覆盖修改后商户即时刷新、作废后展示已作废
+- **决策**：不改 `@gduf/capture-flow` 共享包，只在核对台视图层合并展示；作废以本地 id 集合标记，不改 `CaptureResult.status` 联合类型与契约
+- **验证**：后端 `tsc --noEmit` + `eslint` + `vitest run` 全绿（45 文件 **456 例**）；前端 `vue-tsc --noEmit` + `vitest run` 全绿（36 文件 **198 例**，新增 1 例）；`CaptureView.vue` 196 行，静态扫描通过
+- **人工审核**：待复核（作者不能自审）
+- **遗留问题**：待办 D–E 待处理

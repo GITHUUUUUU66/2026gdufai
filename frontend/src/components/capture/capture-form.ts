@@ -1,5 +1,5 @@
 import type { CaptureDraft, CaptureSnapshot } from '@gduf/capture-flow';
-import type { TransactionItem } from '../../types/contract';
+import type { PatchedTransaction, TransactionItem } from '../../types/contract';
 import { deviceNowIso, parseDateTime } from '../../utils/datetime';
 import { centsToYuanNumber, yuanToCents } from '../../utils/money';
 
@@ -69,6 +69,25 @@ export function buildConfirmedEditTx(row: CaptureSnapshot['records'][number]): T
     sourceRef: row.record.sourceRef,
     status: 'confirmed',
     anomalyFlag: false,
+  };
+}
+
+/** 将已编辑账单的字段合并回快照对应行，供核对台即时刷新展示。 */
+export function applyConfirmedEditToSnapshot(
+  snapshot: CaptureSnapshot, transactionId: string, updated: PatchedTransaction,
+): CaptureSnapshot {
+  return {
+    ...snapshot,
+    records: snapshot.records.map(row => row.result?.transactionId === transactionId ? {
+      ...row,
+      record: {
+        ...row.record, amount: centsToYuanNumber(updated.amountCents), merchant: updated.merchant,
+        direction: updated.direction, occurredAt: updated.occurredAt,
+      },
+      result: row.result
+        ? { ...row.result, direction: updated.direction, occurredAt: updated.occurredAt, category: updated.category }
+        : row.result,
+    } : row),
   };
 }
 

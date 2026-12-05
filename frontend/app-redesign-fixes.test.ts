@@ -206,3 +206,35 @@ it('发生日期默认使用主设备日期，文本解析与对话草稿同步�
     vi.useRealTimers();
   }
 });
+
+it('核对台编辑或作废已入库账单后即时刷新对应草稿行', async () => {
+  vi.stubEnv('VITE_USE_MOCK', 'true');
+  const cap = await mountCaptureApp();
+  const settle = async () => { await new Promise(r => setTimeout(r, 0)); await nextTick(); };
+  try {
+    cap.view.value!.acceptDrafts([{
+      rawText: '虚构编辑刷新账单', amount: 33, merchant: '刷新前商户', direction: 'expense',
+      occurredAt: '2026-11-16T12:00:00+08:00', modality: 'text', sourceRef: null, confidence: null,
+    }]);
+    await nextTick();
+    const click = async (label: string) => dispatch(allNodes(cap.root).find(n => n.kind === 'button' && visibleText(n).includes(label))!, 'click');
+    await click('确认并提交');
+    expect(visibleText(cap.root)).toContain('已入库');
+    expect(findNode(cap.root, 'draft-merchant-0').value).toBe('刷新前商户');
+
+    await click('修改已入库账单');
+    await dispatch(findNode(cap.root, 'tx-edit-merchant'), 'input', '刷新后商户');
+    await dispatch(allNodes(cap.root).find(n => n.kind === 'form')!, 'submit');
+    await settle();
+    expect(findNode(cap.root, 'draft-merchant-0').value).toBe('刷新后商户');
+    expect(visibleText(cap.root)).toContain('已修改账单');
+
+    await click('修改已入库账单');
+    await click('作废此账单');
+    await click('确认作废');
+    await settle();
+    expect(visibleText(cap.root)).toContain('该账单已作废');
+  } finally {
+    cap.unmount();
+  }
+});

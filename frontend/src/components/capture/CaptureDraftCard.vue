@@ -10,6 +10,7 @@ const props = defineProps<{
   index: number;
   canReeditRejected?: boolean;
   allowConfirmedEdit?: boolean;
+  voided?: boolean;
 }>();
 const emit = defineEmits<{
   change: [recordId: string, patch: Partial<CaptureDraft> | null, error: string | null];
@@ -68,7 +69,7 @@ function fillDeviceNow(): void {
 
 <template>
   <article class="draft-card" :aria-labelledby="`draft-title-${index}`">
-    <h2 :id="`draft-title-${index}`">第 {{ index + 1 }} 条 · {{ row.result ? statusText[row.result.status] : '待确认草稿' }}</h2>
+    <h2 :id="`draft-title-${index}`">第 {{ index + 1 }} 条 · {{ voided ? '已作废' : row.result ? statusText[row.result.status] : '待确认草稿' }}</h2>
     <p class="source-tag">原始文本：{{ row.record.rawText }}（{{ row.record.modality === 'text' ? '文字' : row.record.modality === 'voice' ? '语音' : '图片' }}）</p>
     <fieldset :disabled="!editable">
       <legend class="sr-only">核对第 {{ index + 1 }} 条记录</legend>
@@ -89,6 +90,7 @@ function fillDeviceNow(): void {
     </fieldset>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <div v-if="row.result" class="receipt" role="status">
+      <p v-if="voided" class="warning">该账单已作废</p>
       <p v-if="row.result.transactionId">账单号：{{ row.result.transactionId }}</p>
       <p v-if="row.result.category">返回类别：{{ row.result.category.name }}</p>
       <p v-if="row.result.direction">返回收支方向：{{ row.result.direction === 'expense' ? '支出' : '收入' }}</p>
@@ -98,7 +100,7 @@ function fillDeviceNow(): void {
         <span v-if="message.candidates?.length">参考类别：{{ message.candidates.map(candidate => candidate.name).join('、') }}</span>
       </p>
       <div v-if="(allowConfirmedEdit && row.result.status === 'confirmed' && row.result.transactionId) || row.result.status === 'rejected'" class="receipt-actions">
-        <button v-if="allowConfirmedEdit && row.result.status === 'confirmed' && row.result.transactionId" type="button" class="action-btn" @click="emit('editConfirmed', row)">修改已入库账单</button>
+        <button v-if="allowConfirmedEdit && !voided && row.result.status === 'confirmed' && row.result.transactionId" type="button" class="action-btn" @click="emit('editConfirmed', row)">修改已入库账单</button>
         <button v-if="row.result.status === 'rejected'" type="button" class="action-btn" :disabled="!canReeditRejected" @click="emit('reeditRejected', row)">带回原内容重新编辑</button>
       </div>
     </div>

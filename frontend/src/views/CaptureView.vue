@@ -15,7 +15,7 @@ import CaptureConfirmDialogs from '../components/capture/CaptureConfirmDialogs.v
 import CaptureDraftCard from '../components/capture/CaptureDraftCard.vue';
 import CaptureRecognizer from '../components/capture/CaptureRecognizer.vue';
 import RecordingTree from '../components/capture/RecordingTree.vue';
-import { buildConfirmedEditTx, createSampleDrafts, draftFromRecord, withDefaultDeviceOccurredAt } from '../components/capture/capture-form';
+import { applyConfirmedEditToSnapshot, buildConfirmedEditTx, createSampleDrafts, draftFromRecord, withDefaultDeviceOccurredAt } from '../components/capture/capture-form';
 import { usePossibleDuplicateReview } from '../components/capture/possibleDuplicate';
 import TransactionEditDialog from '../components/transactions/TransactionEditDialog.vue';
 
@@ -31,6 +31,7 @@ const direction = ref<CaptureDraft['direction']>(null); const formError = ref<st
 const invalidRows = ref<Record<string, string>>({}); const activeFollowupId = ref<string | null>(null);
 const discardRequested = ref(false); const discardAcknowledged = ref(false);
 const editingConfirmed = ref<{ recordId: string; tx: TransactionItem } | null>(null);
+const voidedIds = ref<ReadonlySet<string>>(new Set());
 let parseAbort: AbortController | undefined;
 const recognizingFollowup = computed(() => activeFollowupId.value !== null);
 const busy = computed(() => snapshot.value.phase === 'submitting');
@@ -101,7 +102,8 @@ async function openEditConfirmed(row: CaptureSnapshot['records'][number]): Promi
   await loadCategories();
   editingConfirmed.value = { recordId: row.record.recordId, tx };
 }
-function onConfirmedPatched(updated: PatchedTransaction): void { formError.value = `已修改账单 ${updated.id}（${updated.merchant ?? '未填商户'}）`; }
+function onConfirmedPatched(updated: PatchedTransaction): void { snapshot.value = applyConfirmedEditToSnapshot(snapshot.value, updated.id, updated); formError.value = `已修改账单 ${updated.id}（${updated.merchant ?? '未填商户'}）`; }
+function onConfirmedVoided(id: string): void { voidedIds.value = new Set(voidedIds.value).add(id); formError.value = '已作废该账单'; }
 function reeditRejected(row: CaptureSnapshot['records'][number]): void {
   if (snapshot.value.phase !== 'complete') return;
   const rebuilt = draftFromRecord(row.record);
@@ -148,7 +150,7 @@ defineExpose({ acceptDrafts });
       <p v-if="snapshot.phase === 'pending_followup'" class="hint">请补充对应记录；已完成的记录不会重复提交。</p>
       <p v-if="formError" class="hint" role="status">{{ formError }}</p>
       <template v-for="(row, index) in snapshot.records" :key="row.record.recordId">
-        <CaptureDraftCard :row="row" :index="index" :locked="busy || retrying || checkingDuplicates || recognizingFollowup" :can-reedit-rejected="snapshot.phase === 'complete'" allow-confirmed-edit @change="edit" @edit-confirmed="openEditConfirmed" @reedit-rejected="reeditRejected" />
+        <CaptureDraftCard :row="row" :index="index" :locked="busy || retrying || checkingDuplicates || recognizingFollowup" :can-reedit-rejected="snapshot.phase === 'complete'" :voided="row.result?.transactionId ? voidedIds.has(row.result.transactionId) : false" allow-confirmed-edit @change="edit" @edit-confirmed="openEditConfirmed" @reedit-rejected="reeditRejected" />
         <CaptureRecognizer v-if="!isMock && snapshot.phase === 'pending_followup' && row.result?.status === 'pending_followup'" :row="row" :disabled="!canPrepare || checkingDuplicates || (recognizingFollowup && activeFollowupId !== row.record.recordId)" @working="setFollowupWorking(row.record.recordId, $event)" @patch="update" />
       </template>
       <div v-if="snapshot.error" class="alert" role="alert">{{ snapshot.error }}。可修正访问令牌后重试原提交；原草稿暂不能修改。</div>
@@ -162,7 +164,7 @@ defineExpose({ acceptDrafts });
     </template>
     <p v-if="inputError" class="alert" role="alert">{{ inputError }}</p>
     <RecordingTree :recorded-batch-id="recordedBatchId" />
-    <TransactionEditDialog :open="editingConfirmed !== null" :transaction="editingConfirmed?.tx ?? null" :categories="categories" @close="editingConfirmed = null" @saved="onConfirmedPatched" @voided="formError = '已作废该账单'" />
+    <TransactionEditDialog :open="editingConfirmed !== null" :transaction="editingConfirmed?.tx ?? null" :categories="categories" @close="editingConfirmed = null" @saved="onConfirmedPatched" @voided="onConfirmedVoided" />
   </section>
 </template>
 
