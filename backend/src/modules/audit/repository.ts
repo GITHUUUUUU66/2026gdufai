@@ -18,9 +18,24 @@ interface CategoryMonthTotalDbRow {
   readonly total_cents: number;
 }
 
+/** `YYYY-MM` → 当月首日，配合 `occurred_date` 的 TEXT 日期做范围比较，避免函数包裹列。 */
+function monthStart(month: string): string {
+  return `${month}-01`;
+}
+
+/** `YYYY-MM` → 下月首日（不含），用于左闭右开月份区间。 */
+function nextMonthStart(month: string): string {
+  const [yearText, monthText] = month.split('-');
+  const totalMonths = Number(yearText) * 12 + Number(monthText);
+  const year = Math.floor(totalMonths / 12);
+  const monthIndex = totalMonths % 12;
+  return `${String(year).padStart(4, '0')}-${String(monthIndex + 1).padStart(2, '0')}-01`;
+}
+
 /**
  * 审计月之前（严格早于 `beforeMonth`）有有效账单的完整自然月，倒序。
  * 「有效账单」= confirmed、非退款/还款的中性记录、方向为支出或收入。
+ * 用日期范围替代 `substr(occurred_date, 1, 7)`，让 `(user_id, entry_type, occurred_date)` 索引可用。
  */
 export function listMonthsWithData(db: Db, userId: string, beforeMonth: string): string[] {
   const rows = db
@@ -31,10 +46,10 @@ export function listMonthsWithData(db: Db, userId: string, beforeMonth: string):
           AND status = 'confirmed'
           AND entry_type = 'normal'
           AND direction IN ('expense', 'income')
-          AND substr(occurred_date, 1, 7) < ?
+          AND occurred_date < ?
         ORDER BY month DESC`
     )
-    .all(userId, beforeMonth) as Array<{ month: string }>;
+    .all(userId, monthStart(beforeMonth)) as Array<{ month: string }>;
   return rows.map((row) => row.month);
 }
 
@@ -48,9 +63,10 @@ export function countMonthTransactions(db: Db, userId: string, month: string): n
           AND status = 'confirmed'
           AND entry_type = 'normal'
           AND direction IN ('expense', 'income')
-          AND substr(occurred_date, 1, 7) = ?`
+          AND occurred_date >= ?
+          AND occurred_date < ?`
     )
-    .get(userId, month) as { total: number };
+    .get(userId, monthStart(month), nextMonthStart(month)) as { total: number };
   return row.total;
 }
 
@@ -66,7 +82,9 @@ export function listCategoryMonthTotals(
   if (months.length === 0) {
     return [];
   }
-  const placeholders = months.map(() => '?').join(', ');
+  // 基线月可能不连续，用多段左闭右开日期区间替代 substr IN，保留原有月份集合语义。
+  const ranges = months.map(() => '(t.occurred_date >= ? AND t.occurred_date < ?)').join(' OR ');
+  const rangeParams = months.flatMap((month) => [monthStart(month), nextMonthStart(month)]);
   const rows = db
     .prepare(
       `SELECT c.id AS category_id,
@@ -81,10 +99,10 @@ export function listCategoryMonthTotals(
           AND t.entry_type = 'normal'
           AND t.direction IN ('expense', 'income')
           AND t.direction = c.kind
-          AND substr(t.occurred_date, 1, 7) IN (${placeholders})
+          AND (${ranges})
         GROUP BY c.id, substr(t.occurred_date, 1, 7)`
     )
-    .all(userId, ...months) as CategoryMonthTotalDbRow[];
+    .all(userId, ...rangeParams) as CategoryMonthTotalDbRow[];
 
   return rows.map((row) => ({
     categoryId: row.category_id,

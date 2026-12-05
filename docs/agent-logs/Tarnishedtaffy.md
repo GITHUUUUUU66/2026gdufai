@@ -657,6 +657,21 @@
 - **人工审核**：待审核
 - **遗留问题**：账单搜索/多选服务端筛选、停用类别过滤尚未处理
 
+### LOG-Tarnishedtaffy-20261205-07
+
+- **时间**：2026-12-05 15:05（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2（月度审计）/ `perf/m2-audit-index` / 待建（Refs #112）
+- **任务**：接手 Z_Wen 遗留的 P3 项，优化月度审计查询对 `occurred_date` 的使用以命中现有索引
+- **关键提示词**：「如果作者是 Z_wen 就接手他的任务，但必须了解确认进程」；确认后选择「P3 索引优化」
+- **代理做了什么**：
+  - `backend/src/modules/audit/repository.ts`：新增 `monthStart` / `nextMonthStart`，把 `listMonthsWithData`、`countMonthTransactions`、`listCategoryMonthTotals` 的 `substr(occurred_date, 1, 7)` 过滤条件改为左闭右开的 `occurred_date` 日期区间；`SELECT` / `GROUP BY` 仍用 `substr` 产出月份
+  - `backend/test/m2/audit-monthly.test.ts`：抽出 `insertTxInto`，新增独立内存库用例覆盖月末/月初边界、退款/作废/跨用户排除与不连续基线月
+- **决策**：不新增索引、不改契约；复用已有 `idx_tx_user_entry_date`。用 OR 组合多段月份区间保持「只统计指定基线月」的原语义；已用 `EXPLAIN QUERY PLAN` 确认三条查询均走 `SEARCH ... USING INDEX idx_tx_user_entry_date`，无 `SCAN transactions`
+- **验证**：`-r typecheck`、`-r lint` 通过；`-r test` 全绿（backend 41 文件 418 项、frontend 32 文件 173 项）
+- **人工审核**：待审核
+- **遗留问题**：M3 `audit_last_month` 工具与单笔异常 `anomaly_flag` 仍需先开 contract-change issue，未在本 PR 处理
+
 
 
 

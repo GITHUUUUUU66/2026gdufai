@@ -4,7 +4,14 @@ import type { AppConfig } from '../../src/config/index.ts';
 import { DEFAULT_AUDIT_CONFIG, loadAuditConfig, type AuditConfig } from '../../src/config/audit.ts';
 import { openDatabase } from '../../src/db/client.ts';
 import { seedCategories } from '../../src/db/seed/categories.ts';
-import { buildMonthlyAudit, defaultAuditMonth, medianCents } from '../../src/modules/audit/index.ts';
+import {
+  buildMonthlyAudit,
+  countMonthTransactions,
+  defaultAuditMonth,
+  listCategoryMonthTotals,
+  listMonthsWithData,
+  medianCents
+} from '../../src/modules/audit/index.ts';
 
 const USER = 'u_001';
 const OTHER_USER = 'u_other';
@@ -41,26 +48,32 @@ interface SeedTx {
   status?: 'confirmed' | 'void';
 }
 
+function insertTxInto(target: typeof db, tx: SeedTx): void {
+  target
+    .prepare(
+      `INSERT INTO transactions
+         (id, user_id, direction, direction_source, amount_cents, merchant, note, occurred_at, occurred_date,
+          time_source, chat_at, category_id, category_source, category_confidence, status, source_modality,
+          source_ref, anomaly_flag, idempotency_key, created_at, updated_at, entry_type, matched_transaction_id)
+       VALUES (?, ?, ?, 'explicit', ?, '测试商户', NULL, ?, ?, 'explicit', NULL, ?, 'rule', 0.9, ?,
+               'text', NULL, 0, ?, '2026-08-01T00:00:00+08:00', '2026-08-01T00:00:00+08:00', ?, NULL)`
+    )
+    .run(
+      tx.id,
+      tx.userId ?? USER,
+      tx.direction ?? 'expense',
+      tx.amountCents,
+      `${tx.date}T12:00:00+08:00`,
+      tx.date,
+      tx.categoryId,
+      tx.status ?? 'confirmed',
+      `key_${tx.id}`,
+      tx.entryType ?? 'normal'
+    );
+}
+
 function insertTx(tx: SeedTx): void {
-  db.prepare(
-    `INSERT INTO transactions
-       (id, user_id, direction, direction_source, amount_cents, merchant, note, occurred_at, occurred_date,
-        time_source, chat_at, category_id, category_source, category_confidence, status, source_modality,
-        source_ref, anomaly_flag, idempotency_key, created_at, updated_at, entry_type, matched_transaction_id)
-     VALUES (?, ?, ?, 'explicit', ?, '测试商户', NULL, ?, ?, 'explicit', NULL, ?, 'rule', 0.9, ?,
-             'text', NULL, 0, ?, '2026-08-01T00:00:00+08:00', '2026-08-01T00:00:00+08:00', ?, NULL)`
-  ).run(
-    tx.id,
-    tx.userId ?? USER,
-    tx.direction ?? 'expense',
-    tx.amountCents,
-    `${tx.date}T12:00:00+08:00`,
-    tx.date,
-    tx.categoryId,
-    tx.status ?? 'confirmed',
-    `key_${tx.id}`,
-    tx.entryType ?? 'normal'
-  );
+  insertTxInto(db, tx);
 }
 
 // 基线 3 个月（2026-08/09/10）：餐饮 100/120/140 元，交通每月 50 元，医疗每月 80 元；工资每月 1000 元，转账每月 200 元。
@@ -311,5 +324,46 @@ describe('审计算法单元行为', () => {
   it('默认审计月为上海时区的上一个完整自然月', () => {
     expect(defaultAuditMonth(new Date('2026-01-05T10:00:00+08:00'))).toBe('2025-12');
     expect(defaultAuditMonth(new Date('2026-12-31T23:59:00+08:00'))).toBe('2026-11');
+  });
+});
+
+describe('审计查询月份边界（P3 索引优化后语义不变）', () => {
+  it('用左闭右开日期区间替代 substr，跨月与不连续基线月均正确', () => {
+    const edgeDb = openDatabase(':memory:');
+    seedCategories(edgeDb);
+    for (const id of [USER, OTHER_USER]) {
+      edgeDb
+        .prepare('INSERT OR IGNORE INTO users (id, nickname, created_at) VALUES (?, ?, ?)')
+        .run(id, id, '2026-08-01T00:00:00+08:00');
+    }
+    try {
+      insertTxInto(edgeDb, { id: 'edge_oct31', date: '2026-10-31', amountCents: 1000, categoryId: 1 });
+      insertTxInto(edgeDb, { id: 'edge_nov01', date: '2026-11-01', amountCents: 2000, categoryId: 1 });
+      insertTxInto(edgeDb, { id: 'edge_nov30', date: '2026-11-30', amountCents: 3000, categoryId: 1 });
+      insertTxInto(edgeDb, { id: 'edge_dec01', date: '2026-12-01', amountCents: 4000, categoryId: 1 });
+      insertTxInto(edgeDb, { id: 'edge_refund', date: '2026-11-15', direction: 'income', amountCents: 9999, categoryId: 11, entryType: 'refund' });
+      insertTxInto(edgeDb, { id: 'edge_void', date: '2026-11-20', amountCents: 8888, categoryId: 1, status: 'void' });
+      insertTxInto(edgeDb, { id: 'edge_other', userId: OTHER_USER, date: '2026-11-21', amountCents: 7777, categoryId: 1 });
+
+      expect(listMonthsWithData(edgeDb, USER, '2026-12')).toEqual(['2026-11', '2026-10']);
+      expect(listMonthsWithData(edgeDb, USER, '2026-11')).toEqual(['2026-10']);
+      expect(countMonthTransactions(edgeDb, USER, '2026-11')).toBe(2);
+
+      const totals = listCategoryMonthTotals(edgeDb, USER, ['2026-10', '2026-11'])
+        .sort((a, b) => a.month.localeCompare(b.month));
+      expect(totals).toEqual([
+        { categoryId: 1, categoryName: '餐饮', direction: 'expense', month: '2026-10', totalCents: 1000 },
+        { categoryId: 1, categoryName: '餐饮', direction: 'expense', month: '2026-11', totalCents: 5000 }
+      ]);
+
+      const gapped = listCategoryMonthTotals(edgeDb, USER, ['2026-10', '2026-12'])
+        .sort((a, b) => a.month.localeCompare(b.month));
+      expect(gapped.map((row) => [row.month, row.totalCents])).toEqual([
+        ['2026-10', 1000],
+        ['2026-12', 4000]
+      ]);
+    } finally {
+      edgeDb.close();
+    }
   });
 });
