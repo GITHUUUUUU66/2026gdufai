@@ -44,6 +44,13 @@ function onMonthChange(event: Event): void {
 }
 
 const baselineHint = computed(() => (audit.value ? `基线：最近 ${audit.value.thresholds.baselineMonths} 个有账单月份` : ''));
+const thresholdHint = computed(() => {
+  const t = audit.value?.thresholds;
+  if (!t) return '';
+  return `阈值：支出偏高 ≥ ${formatCents(t.expenseMinDeltaCents)} 且 ≥ ${t.expenseMinPercent}%；`
+    + `收入偏低 ≥ ${formatCents(t.incomeMinDeltaCents)} 且 ≥ ${t.incomeMinPercent}%；`
+    + `新增类别 ≥ ${formatCents(t.newCategoryMinCents)}`;
+});
 const noFindings = computed(() => !!audit.value && audit.value.status === 'ok'
   && audit.value.expenseAboveMedian.length === 0
   && audit.value.incomeBelowMedian.length === 0
@@ -75,6 +82,7 @@ onMounted(() => { void load(); });
       <div>
         <h2 id="audit-title" class="audit-title">月度收支异常</h2>
         <p class="audit-hint">{{ baselineHint }}</p>
+        <p v-if="thresholdHint" class="audit-hint">{{ thresholdHint }}</p>
       </div>
       <label class="month-filter">
         <span>审计月</span>
@@ -111,7 +119,7 @@ onMounted(() => { void load(); });
         </span>
       </div>
 
-      <p v-if="noFindings" class="audit-hint audit-empty">本月未发现明显异常。</p>
+      <p v-if="noFindings" class="audit-hint audit-empty">审计月未发现明显异常。</p>
       <div v-else class="audit-grid">
         <div class="audit-group">
           <h3 class="group-title">支出高于中位数</h3>
@@ -119,7 +127,7 @@ onMounted(() => { void load(); });
             <li v-for="item in audit.expenseAboveMedian" :key="`e-${item.categoryId}`">
               <span class="cat-name">{{ item.categoryName }}<small v-if="item.isNew">新增</small></span>
               <span class="cat-values">
-                本月 {{ formatCents(item.observedCents) }} · 中位数 {{ formatCents(item.medianCents) }}
+                审计月 {{ formatCents(item.observedCents) }} · 中位数 {{ formatCents(item.medianCents) }}
                 <em class="is-up">{{ signedCents(item.deltaCents) }}（{{ signedPercent(item.deltaPercent) }}）</em>
               </span>
             </li>
@@ -133,7 +141,7 @@ onMounted(() => { void load(); });
             <li v-for="item in audit.incomeBelowMedian" :key="`i-${item.categoryId}`">
               <span class="cat-name">{{ item.categoryName }}</span>
               <span class="cat-values">
-                本月 {{ formatCents(item.observedCents) }} · 中位数 {{ formatCents(item.medianCents) }}
+                审计月 {{ formatCents(item.observedCents) }} · 中位数 {{ formatCents(item.medianCents) }}
                 <em class="is-down">{{ signedCents(item.deltaCents) }}（{{ signedPercent(item.deltaPercent) }}）</em>
               </span>
             </li>

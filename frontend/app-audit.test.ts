@@ -14,8 +14,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** 固定 mock 时钟，避免用例随真实日期漂移。 */
+const MOCK_NOW = new Date('2026-12-05T00:00:00+08:00');
+
 it('mock 审计按类别与方向对比基线中位数，并给出金额与百分比', () => {
-  const res = mockMonthlyAudit('2026-11');
+  const res = mockMonthlyAudit('2026-11', MOCK_NOW);
   expect(res.status).toBe('ok');
   expect(res.baselineMonths).toEqual(['2026-08', '2026-09', '2026-10']);
   expect(res.availableBaselineMonths).toBe(3);
@@ -38,22 +41,23 @@ it('mock 审计按类别与方向对比基线中位数，并给出金额与百�
 });
 
 it('基线不足、空月与非法月份分别返回对应状态或 422', () => {
-  const insufficient = mockMonthlyAudit('2026-09');
+  const insufficient = mockMonthlyAudit('2026-09', MOCK_NOW);
   expect(insufficient.status).toBe('insufficient_history');
   expect(insufficient.availableBaselineMonths).toBe(1);
   expect(insufficient.summary.expense).toEqual({ observedCents: 3800, medianCents: null, deltaCents: null, deltaPercent: null });
   expect(insufficient.expenseAboveMedian).toEqual([]);
 
-  const empty = mockMonthlyAudit('2026-07');
+  const empty = mockMonthlyAudit('2026-07', MOCK_NOW);
   expect(empty.status).toBe('empty_month');
   expect(empty.summary.expense.observedCents).toBe(0);
 
-  expect(() => mockMonthlyAudit('2026-13')).toThrowError(/YYYY-MM/);
-  expect(() => mockMonthlyAudit('2026-12')).toThrowError(/已经结束的自然月/);
+  expect(() => mockMonthlyAudit('2026-13', MOCK_NOW)).toThrowError(/YYYY-MM/);
+  expect(() => mockMonthlyAudit('2026-12', MOCK_NOW)).toThrowError(/已经结束的自然月/);
+  expect(mockMonthlyAudit(null, new Date('2027-02-10T00:00:00+08:00')).month).toBe('2027-01');
 });
 
 it('卡片展示支出偏高、收入偏低与新增类别，并支持切换审计月', async () => {
-  vi.mocked(getMonthlyAudit).mockResolvedValue(mockMonthlyAudit('2026-11'));
+  vi.mocked(getMonthlyAudit).mockResolvedValue(mockMonthlyAudit('2026-11', MOCK_NOW));
   const mounted = mountUi(StatsAuditCard, {});
   try {
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -61,6 +65,11 @@ it('卡片展示支出偏高、收入偏低与新增类别，并支持切换审�
     expect(getMonthlyAudit).toHaveBeenCalledTimes(1);
     const text = visibleText(mounted.root);
     expect(text).toContain('月度收支异常');
+    expect(text).toContain('审计月');
+    expect(text).not.toContain('本月');
+    expect(text).toContain('阈值：支出偏高 ≥ ¥30.00 且 ≥ 30%');
+    expect(text).toContain('收入偏低 ≥ ¥100.00 且 ≥ 20%');
+    expect(text).toContain('新增类别 ≥ ¥50.00');
     expect(text).toContain('支出高于中位数');
     expect(text).toContain('收入低于中位数');
     expect(text).toContain('餐饮');
@@ -72,7 +81,7 @@ it('卡片展示支出偏高、收入偏低与新增类别，并支持切换审�
     expect(text).toContain('-25.0%');
     expect(text).toContain('新增收入类别');
 
-    vi.mocked(getMonthlyAudit).mockResolvedValue(mockMonthlyAudit('2026-10'));
+    vi.mocked(getMonthlyAudit).mockResolvedValue(mockMonthlyAudit('2026-10', MOCK_NOW));
     await dispatch(findNode(mounted.root, 'audit-month-input'), 'change', '2026-10');
     expect(getMonthlyAudit).toHaveBeenLastCalledWith('2026-10');
   } finally {
@@ -81,7 +90,7 @@ it('卡片展示支出偏高、收入偏低与新增类别，并支持切换审�
 });
 
 it('汇总行基线为 0 时显示“—”而不是“新增类别”', async () => {
-  const result = mockMonthlyAudit('2026-11');
+  const result = mockMonthlyAudit('2026-11', MOCK_NOW);
   result.summary.expense = { observedCents: 10000, medianCents: 0, deltaCents: 10000, deltaPercent: null };
   vi.mocked(getMonthlyAudit).mockResolvedValue(result);
   const mounted = mountUi(StatsAuditCard, {});

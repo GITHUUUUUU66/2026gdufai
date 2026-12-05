@@ -1,11 +1,10 @@
 import type { AuditFinding, AuditSummaryEntry, AuditThresholds, MonthlyAuditResult } from '../api/audit';
 import { createApiError } from '../api/request';
+import { deviceDateKey } from '../utils/datetime';
 import { MOCK_CATEGORIES } from './data';
 import { getMockTransactions } from './db';
 import { MOCK_BASELINE_TRANSACTIONS } from './history';
 
-/** mock 端的“当前时间”：2026-12-01，因此默认审计月是完整的 2026-11。 */
-const MOCK_NOW = '2026-12-01';
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const THRESHOLDS: AuditThresholds = {
@@ -49,15 +48,17 @@ function summaryEntry(observedCents: number, baseline: number[], ok: boolean): A
 
 /**
  * 模拟 `GET /api/audit/monthly`（契约 v1.13 §2.15），用 mock 账单实时计算。
- * @param monthRaw 审计月（YYYY-MM）；省略时取 mock 当前时间的上一个完整自然月
+ * @param monthRaw 审计月（YYYY-MM）；省略时取设备东八区当前时间的上一个完整自然月
+ * @param now 设备当前时间，测试可注入固定值
  */
-export function mockMonthlyAudit(monthRaw?: string | null): MonthlyAuditResult {
-  const month = monthRaw ?? shiftMonth(MOCK_NOW.slice(0, 7), -1);
+export function mockMonthlyAudit(monthRaw?: string | null, now: Date = new Date()): MonthlyAuditResult {
+  const nowMonth = deviceDateKey(now).slice(0, 7);
+  const month = monthRaw ?? shiftMonth(nowMonth, -1);
   const [year] = month.split('-').map(Number);
   if (!MONTH_RE.test(month) || year < 1970 || year > 2100) {
     throw createApiError('INVALID_QUERY_PARAM', 'month 必须是 1970 到 2100 之间的 YYYY-MM', 'month');
   }
-  if (month >= MOCK_NOW.slice(0, 7)) {
+  if (month >= nowMonth) {
     throw createApiError('INVALID_QUERY_PARAM', 'month 必须是已经结束的自然月', 'month');
   }
 
@@ -97,7 +98,7 @@ export function mockMonthlyAudit(monthRaw?: string | null): MonthlyAuditResult {
       month, status: 'empty_month', baselineMonths, availableBaselineMonths: available.length, thresholds: THRESHOLDS,
       summary: { expense: summaryEntry(0, [], false), income: summaryEntry(0, [], false) },
       expenseAboveMedian: [], incomeBelowMedian: [], newIncomeCategories: [],
-      meta: { unit: 'cent', timezone: 'Asia/Shanghai', generatedAt: `${MOCK_NOW}T00:00:00+08:00` },
+      meta: { unit: 'cent', timezone: 'Asia/Shanghai', generatedAt: `${deviceDateKey(now)}T00:00:00+08:00` },
     };
   }
 
@@ -149,6 +150,6 @@ export function mockMonthlyAudit(monthRaw?: string | null): MonthlyAuditResult {
     expenseAboveMedian: ok ? expenseAboveMedian : [],
     incomeBelowMedian: ok ? incomeBelowMedian : [],
     newIncomeCategories: ok ? newIncomeCategories : [],
-    meta: { unit: 'cent', timezone: 'Asia/Shanghai', generatedAt: `${MOCK_NOW}T00:00:00+08:00` },
+    meta: { unit: 'cent', timezone: 'Asia/Shanghai', generatedAt: `${deviceDateKey(now)}T00:00:00+08:00` },
   };
 }
