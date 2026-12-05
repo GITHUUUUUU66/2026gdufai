@@ -20,7 +20,7 @@
 | `/capture` | `capture` | `views/CaptureView.vue` | 智能记账 · 解析与批量核对台 + 近 7 日记账成长星图 |
 | `/transactions` | `transactions` | `views/TransactionsView.vue` | 账单一览与筛选 + 右侧 M31 账单 3D 星系图 |
 | `/stats` | `stats` | `views/StatsView.vue` | 消费统计（KPI、按类别/趋势视图、轻量自然语言查账） |
-| `/budget` | `budget` | `views/BudgetView.vue` | 月度预算与超支提醒阈值配置 |
+| `/budget` | `budget` | `views/BudgetView.vue` | 月度预算与超支告警阈值配置 |
 | `/assistant` | `assistant` | `redirect: '/'` | 历史路径重定向回首页 `/`（兼容后端静态回退与容器 smoke） |
 
 ---

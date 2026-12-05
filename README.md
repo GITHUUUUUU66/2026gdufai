@@ -18,7 +18,7 @@
 | MVP-4 | 月度预算设定与超支提醒 | M4 | 已实现预算 CRUD、告警重算和可选 SMTP 邮件通知 | backend test/m4；frontend/app-budget.test.ts |
 | 扩展 | 多轮追问、可视化报表 | — | 已实现（多轮追问、统计图与近 7 天记账树） | 前后端测试与浏览器回归 |
 | 扩展 | 游戏化成长 | M2 + 前端 | 已实现（累计记账天数、阶段与距下一阶段天数） | backend test/m2/recording-progress.test.ts；frontend/app-recording-tree.test.ts |
-| 扩展 | 异常消费审计 | M2 + 前端 | 已实现月度类别级审计（只读）与单笔异常标记（v1.16 写入 `anomalyFlag` / `anomalyReason`） | backend test/m2/audit-monthly.test.ts、transaction-anomaly.test.ts；frontend app-audit.test.ts |
+| 扩展 | 异常审计 | M2 + 前端 | 已实现月度类别级审计（只读）与单笔异常标记（v1.16 写入 `anomalyFlag` / `anomalyReason`） | backend test/m2/audit-monthly.test.ts、transaction-anomaly.test.ts；frontend app-audit.test.ts |
 
 ## 技术栈与架构
 
@@ -187,7 +187,7 @@ docker compose up -d --no-build --wait
 | GitHub 用户名 | 角色 | 负责模块 | 个人日志 |
 |---|---|---|---|
 | `Tarnishedtaffy` | 主仓库负责人 / reviewer | 前端框架、Docker、代码审核、汇总日志 | [Tarnishedtaffy.md](docs/agent-logs/Tarnishedtaffy.md) |
-| `mianyoubiaoqing` | 开发 | M1 多模态记账；游戏化、异常消费审计（暂领） | [mianyoubiaoqing.md](docs/agent-logs/mianyoubiaoqing.md) |
+| `mianyoubiaoqing` | 开发 | M1 多模态记账；游戏化、异常审计（暂领） | [mianyoubiaoqing.md](docs/agent-logs/mianyoubiaoqing.md) |
 | `yukacezar569-blip` | 开发 | M1 多模态记账；M3 自然语言查账；答辩 PPT | [yukacezar569-blip.md](docs/agent-logs/yukacezar569-blip.md) |
 | `Z_Wen` | 开发 | M2 分类入库与统计（主做分类算法）；M4 预算提醒 | [Z_Wen.md](docs/agent-logs/Z_Wen.md) |
 | `huangsiting546` | 已退出项目（2026-12-02） | M2 分类入库与统计；M4 预算提醒（原职责暂由 reviewer 代管） | [huangsiting546.md](docs/agent-logs/huangsiting546.md) |

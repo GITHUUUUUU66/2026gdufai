@@ -1033,3 +1033,24 @@
 - **验证**：纯文档单行改动；PR #143 已有 `ONFAIL` APPROVED，推送后等待 CI 重跑
 - **人工审核**：沿用 PR #143 的独立 APPROVED 记录
 - **遗留问题**：#134 第三轮审计点名的契约与术语同步（游标、收入归零口径、单用户表述、禁用词）待后续 PR
+
+### LOG-Tarnishedtaffy-20261205-29
+
+- **时间**：2026-12-05 21:10（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：docs / 契约与外围文档 / `docs/contract-sync-134` / 待建
+- **任务**：处理 issue #134 第三轮审计点名的「契约与外围文档滞后项」（B 类）
+- **关键提示词**：「好的，开始处理 #134 的契约同步」
+- **代理做了什么**：
+  - `docs/contracts/module2-interface-v1.md`
+    - §2.15.5 第 10 条：写明收入归零（`observedCents === 0 && median > 0`）时 `deltaPercent = -100`，且**直接进入 `incomeBelowMedian`，不受 `AUDIT_INCOME_MIN_DELTA_CENTS` / `AUDIT_INCOME_MIN_PERCENT` 门限限制**（对齐 `backend/src/modules/audit/service.ts` 与 PR #129）
+    - §2.3 游标：由 `occurred_date|id` 更正为 `occurred_at|id`（base64url），补充列表按 `occurred_at DESC, id DESC` 排序、游标条件 `(occurred_at < ? OR (occurred_at = ? AND id < ?))`、对客户端不透明（对齐 `backend/src/modules/ledger/transactions.ts` 与 PR #131）；同步更新响应示例 `nextCursor`
+    - §2.10 / §2.11 / §2.13 / §4：把「仅 `APP_AUTH_TOKEN` Bearer 鉴权」等单用户期表述改为「Cookie 会话或向后兼容 Bearer，按当前已认证 `userId` 隔离」；§4 入站校验项由「与 `DEMO_USER_ID` 不一致」改为「与当前已认证 `userId`（Bearer/开发模式为 `DEMO_USER_ID`）不一致」
+  - `README.md`：功能表与分工表中的「异常消费审计」统一为「异常审计」
+  - `docs/PROBLEMS_AND_GAPS.md`：未完成项中的两处「异常消费审计」统一为「异常审计」
+  - `docs/FRONTEND_GUIDE.md`：`/budget` 路由说明「超支提醒阈值」改为「超支告警阈值」
+  - `docs/agent-logs/SUMMARY.md`：进度看板行名「异常消费审计」改为「异常审计」；#139 条目中的历史引用改为「预算阈值文案统一为「告警阈值」」，避免残留禁用词
+- **决策**：本次均为澄清既有实现，字段与端点形状不变，`docs/contracts/` 仍属「只增不删」，无需新开 `contract-change`；不修改各协作者历史个人日志中的旧词，仅改当前外围文档与 reviewer 汇总；`docs/prompts/` 下的历史提案归档同样保留原文
+- **验证**：纯文档改动，未改代码；已用 `git diff` 逐条自查，并全文检索确认 `docs/contracts` 无 `occurred_date|id` 残留、非历史文档无「异常消费审计 / 提醒阈值」残留
+- **人工审核**：待另一位协作者复核（作者不能自审，不自行 approve / merge）
+- **遗留问题**：#134 第三节 A 类代码缺陷与 C 类产品/架构决策项仍待对应负责人处理；契约若后续新增字段仍需走 `contract-change`

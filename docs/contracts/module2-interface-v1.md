@@ -320,7 +320,7 @@
       "entryType": "normal", "settledAt": null, "matchedTransactionId": null,
       "categoryConfidence": 0.92, "status": "confirmed", "anomalyFlag": false, "anomalyReason": null }
   ],
-  "page": { "limit": 20, "hasMore": true, "nextCursor": "eyJkIjoiMjAyNi0xMS0xNCIsImlkIjoidHhfLi4uIn0" },
+  "page": { "limit": 20, "hasMore": true, "nextCursor": "MjAyNi0xMS0xNFQxMjozMDowMCswODowMHx0eF8wMUo5WjhRM0s3" },
   "meta": { "unit": "cent", "isEmpty": false }
 }
 ```
@@ -333,7 +333,7 @@
 - `meta.isEmpty`：按**当前筛选后的结果集**是否为空计算（随 `keyword`、`categoryId`、`categoryIds`、`from`、`to`、`direction`、`entryType` 同步收窄）；当 `entryType=all` 且仅命中中性记录时，`items` 非空、`meta.isEmpty=false`、`summary.count=0`，模块 3 应回答「有相关记录，但不计入收支」（不得报 0 元）；当 `filter.keyword !== null && meta.isEmpty === true` 时，模块 3 应回答未找到相关账单（不得回答「这个月还没有记录」）。
 - `matchedTransactionId`（v1.6 新增）：退款/还款记录（`entryType` 为 `refund`/`repayment`）匹配到的原账单 id，与 §1.4 入站回执的 `matchedTransactionId` 语义一致；派生的普通收支记录（如超额退款收入）如果已关联原单，同样返回该 id。没有关联时返回 `null`。
 - `anomalyFlag` / `anomalyReason`（v1.16）：仅对 `status='confirmed'`、`entry_type='normal'`、`direction='expense'` 的账单判定。基线取同一用户、同一类别在账单所属月之前最近 `AUDIT_BASELINE_MONTHS`（默认 3）个自然月内的普通支出单笔金额；至少 `AUDIT_MIN_BASELINE_MONTHS`（默认 2）个不同月份且至少 3 笔时才判定。`deltaCents = amountCents - medianCents`，`deltaPercent = deltaCents / medianCents × 100`（保留 1 位小数）；同时满足 `deltaCents >= AUDIT_EXPENSE_MIN_DELTA_CENTS` 且 `deltaPercent >= AUDIT_EXPENSE_MIN_PERCENT` 时 `anomalyFlag=true`，否则为 `false`。`anomalyReason` 为 `null` 或 `{ "code": "amount_above_category_median", "categoryId": 1, "medianCents": 12000, "deltaCents": 18000, "deltaPercent": 150.0, "baselineMonthCount": 3, "baselineTransactionCount": 3 }`；导入新账单、PATCH 金额/类别/日期后重算该账单，作废时清除，不回填历史存量。
-- 游标分页：`cursor` 仅编码 `occurred_date|id`，不绑定筛选条件；把 `nextCursor` 原样回传，不要自己拼 `offset`。**任何筛选条件变化（含 `keyword`）必须重置游标**，翻页时每页重复全部当前筛选参数。
+- 游标分页：列表按 `occurred_at DESC, id DESC` 排序；`cursor` 仅编码 `occurred_at|id`（base64url，服务端解析为 `(occurred_at < ? OR (occurred_at = ? AND id < ?))` 做同日精确翻页，兼容历史非 `+08:00` 偏移），不绑定筛选条件，对客户端保持不透明；把 `nextCursor` 原样回传，不要自己拼 `offset`，也不要尝试解码后自行拼接。**任何筛选条件变化（含 `keyword`）必须重置游标**，翻页时每页重复全部当前筛选参数。
 
 ### 2.4 类别字典 `GET /api/categories`
 
@@ -530,7 +530,7 @@ POST /api/transactions/tx_xxx/void
 
 ## 2.10 M1 受控上传与草稿抽取（v1.7 新增）
 
-两个接口均挂载在 `/api/capture/*`，沿用 §0.1 的 `APP_AUTH_TOKEN` Bearer 鉴权；不改变 `/api/transactions/import` 的入站与出站契约。`/api/capture/extract` 只产出 `CaptureDraft` 草稿或 `CaptureDraftPatch` 补丁，**严禁写库、严禁调用 `/api/transactions/import`**。
+两个接口均挂载在 `/api/capture/*`，沿用 §0.1 的鉴权（Cookie 会话或向后兼容 Bearer），并按当前已认证 `userId` 隔离；不改变 `/api/transactions/import` 的入站与出站契约。`/api/capture/extract` 只产出 `CaptureDraft` 草稿或 `CaptureDraftPatch` 补丁，**严禁写库、严禁调用 `/api/transactions/import`**。
 
 模型与抽取接口不得生成或篡改 `batchId`、`recordId`、`idempotencyKey`、`userId`、`sentAt`、`chatAt`、`originalTransactionId` 等身份与幂等关联字段；所有草稿仍须由用户核对并明确确认后，才由流程端提交导入。
 
@@ -665,7 +665,7 @@ POST /api/transactions/tx_xxx/void
 - 找不到当前账本的有效已确认账单时返回 `404 TRANSACTION_NOT_FOUND`，`field: "id"`。不存在、归属其他用户及已作废账单使用相同响应。
 - 文字或语音账单、图片账单没有有效 `sourceRef`、非图片附件、文件丢失或无法安全读取时，统一返回 `404 RECEIPT_NOT_FOUND`，`field: "receipt"`。
 - M2 只从账单读取已保存的图片引用，M1 沿用 §2.10.1 的受控读取能力。该端点不返回 `sourceRef`、宿主机路径或文件状态，不重新调用识别服务或写账单。
-- 页面在账单展开时发起带 Bearer 令牌的请求，用响应 Blob 生成仅用于本次查看的对象 URL，关闭详情、切页及访问令牌变化时释放。
+- 页面在账单展开时发起带当前会话凭证（Cookie 或 Bearer）的请求，用响应 Blob 生成仅用于本次查看的对象 URL，关闭详情、切页及凭证变化时释放。
 
 ## 2.12 记账成长进度（v1.9 新增）
 
@@ -695,7 +695,7 @@ POST /api/transactions/tx_xxx/void
 
 `POST /api/assistant/chat` 供「问问其喵」在真实模式下（`VITE_USE_MOCK=false`）由服务端驱动多轮自然语言对话、账务分析与对话式草稿生成。
 
-- 鉴权沿用 §0.1 的 `APP_AUTH_TOKEN` Bearer 校验；服务端工具查询的用户作用域固定为当前已认证 `userId`（开放演示模式为 `DEMO_USER_ID`），不接受客户端传入 `userId`。
+- 鉴权沿用 §0.1（Cookie 会话或向后兼容 Bearer）；服务端工具查询的用户作用域固定为当前已认证 `userId`（开放演示模式为 `DEMO_USER_ID`），不接受客户端传入 `userId`。
 - 服务端通过 OpenAI / DeepSeek **Responses 协议**（`POST {LLM_API_BASE_URL}/responses`，不使用 `/chat/completions`）调用配置的外部 LLM，并在请求体显式携带 `store: false`（DeepSeek `/v1/responses` 已实测支持，用于阻止上游持久化账单/预算对话；若配置第三方兼容网关则取决于该网关对 `store` 的支持）。
 - 隐私与数据外发范围：仅在真实模式下且用户主动发起对话时，服务端才会把 `messages`、当前日期/类别字典以及模型按需通过受控工具读取的统计摘要、账单列表、预算进度与记账成长数据发送给配置的 LLM 接口；严禁外发密钥、`sourceRef` 宿主机路径或他用户数据。
 - 受控工具（服务端只读 M2/M4 或调用 M1 抽取，**严禁直接写库或调用 `/api/transactions/import`**）：`get_categories`、`query_stats`、`list_transactions`（支持 `keyword` 透传 §2.3 关键词汇总与 `rawText` 截断预览）、`get_budgets`、`get_recording_progress`、`audit_last_month`（v1.15 新增，见下）、`create_capture_draft`。
@@ -1015,7 +1015,7 @@ POST /api/transactions/tx_xxx/void
 7. 类别在某个基线月没有记录时按 0 计入该类别的中位数；基线月为偶数时，中间两值均值按整数「分」四舍五入（`Math.round`）。
 8. 支出类别（中位数 > 0）：`deltaCents = observed - median`，`deltaPercent = deltaCents / median × 100`；仅当 `deltaCents ≥ AUDIT_EXPENSE_MIN_DELTA_CENTS` **且** `deltaPercent ≥ AUDIT_EXPENSE_MIN_PERCENT` 时进入 `expenseAboveMedian`。
 9. 新增支出类别（中位数 = 0 且观察值 > 0）：观察值 `≥ AUDIT_NEW_CATEGORY_MIN_CENTS` 时进入 `expenseAboveMedian`，`isNew=true`、`deltaPercent=null`、`deltaCents=observed`。
-10. 收入类别（中位数 > 0）：`deltaCents = observed - median`（负数表示缺口）；仅当 `-deltaCents ≥ AUDIT_INCOME_MIN_DELTA_CENTS` **且** `deltaPercent ≤ -AUDIT_INCOME_MIN_PERCENT` 时进入 `incomeBelowMedian`；观察值为 0 时 `deltaPercent = -100`。
+10. 收入类别（中位数 > 0）：`deltaCents = observed - median`（负数表示缺口）；观察值为 0 时 `deltaPercent = -100`，且**直接进入 `incomeBelowMedian`，不受 `AUDIT_INCOME_MIN_DELTA_CENTS` / `AUDIT_INCOME_MIN_PERCENT` 门限限制**；观察值 > 0 时，仅当 `-deltaCents ≥ AUDIT_INCOME_MIN_DELTA_CENTS` **且** `deltaPercent ≤ -AUDIT_INCOME_MIN_PERCENT` 时进入 `incomeBelowMedian`。
 11. 新增收入类别（中位数 = 0 且观察值 > 0）：观察值 `≥ AUDIT_NEW_CATEGORY_MIN_CENTS` 时进入 `newIncomeCategories`，不进入 `incomeBelowMedian`。
 12. 排序：`expenseAboveMedian` 按 `deltaCents` 降序；`incomeBelowMedian` 按 `deltaCents` 升序（缺口最大在前）；`newIncomeCategories` 按 `observedCents` 降序；同金额按 `categoryId` 升序。
 
@@ -1110,7 +1110,7 @@ POST /api/transactions/tx_xxx/void
 - [x] 文本含「退款」→ 不带 id 首轮 `MISSING_ORIGINAL_TRANSACTION`；带无效 id 首轮 `ORIGINAL_NOT_FOUND`；次轮 → 中性记录 `entry_type='refund'`
 - [x] 退款/还款金额等于原单 → 作废原单 + 中性记录；小于原单 → 调整原单金额 + 中性记录；大于原单 → 作废原单 + 中性记录 + 超出部分记收入/支出
 - [ ] 缺 `sentAt` → 整批 `INVALID_BATCH`
-- [ ] 入站 `userId` 与 `DEMO_USER_ID` 不一致 → 整批 `INVALID_BATCH`
+- [ ] 入站 `userId` 与当前已认证 `userId`（Bearer/开发模式为 `DEMO_USER_ID`）不一致 → 整批 `INVALID_BATCH`
 
 模块 3 侧：
 
