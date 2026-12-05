@@ -3,6 +3,7 @@ import { createCaptureSession, type CaptureContext, type CaptureDependencies, ty
 import { importBatch } from '../api/index';
 import { getDemoUserId, isMockEnabled } from '../api/request';
 import { nowIso } from '../utils/datetime';
+import { createUuid } from '../utils/uuid';
 
 /** 由已验证的会话提供身份；不得把模型输出或表单字段作为身份来源。 */
 export type CaptureContextProvider = () => CaptureContext;
@@ -82,7 +83,7 @@ export function createCaptureFlow(deps: CaptureUiDependencies) {
 }
 
 // 仅留在当前页面内存中，SPA 切页仍保留待追问记录与未决提交的幂等键。
-const sharedFlow = createCaptureFlow({ importBatch, newId: () => crypto.randomUUID(), isMock: isMockEnabled, now: nowIso });
+const sharedFlow = createCaptureFlow({ importBatch, newId: () => createUuid(), isMock: isMockEnabled, now: nowIso });
 
 // 绑定共享会话生命周期，切到其他 SPA 页面后仍保护未决传输的原载荷与幂等键。
 function protectUnresolved(event: BeforeUnloadEvent): void {

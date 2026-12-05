@@ -709,6 +709,23 @@
 - **人工审核**：待另一位协作者复核（作者不能自审）
 - **遗留问题**：历史存量不回填；如需回填另起迁移与契约变更
 
+### LOG-Tarnishedtaffy-20261205-06
+
+- **时间**：2026-12-05 12:52（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：前端 / `fix/fe-crypto-uuid-fallback` / 待建
+- **任务**：修复非安全上下文中 `crypto.randomUUID` 缺失导致应用挂载前抛错、整站白屏的问题
+- **关键提示词**：「先修复 crypto.randomUUID 白屏问题」「提交pr」
+- **代理做了什么**：
+  - 新增 `frontend/src/utils/uuid.ts`：优先 `crypto.randomUUID`，缺失时用 `crypto.getRandomValues` 生成 RFC 4122 v4，最后退回 `Math.random`
+  - `frontend/src/App.vue`、`frontend/src/components/chat/inline-draft-state.ts`、`frontend/src/composables/useCaptureFlow.ts`：三处直接调用改为 `createUuid()`
+  - 新增 `frontend/uuid.test.ts`：覆盖原生、`getRandomValues` 降级与无 Web Crypto 三种分支
+- **决策**：仅改前端共享工具与本模块调用点，不改接口、契约、数据库或环境变量；降级 ID 仅用于会话/批次标识，不承担安全随机性
+- **验证**：`uuid.test.ts` 3 项通过；frontend 全量 33 文件 176 项通过；`vue-tsc --noEmit` 通过；`VITE_USE_MOCK=false` 生产构建通过（190 modules）；浏览器在 `isSecureContext=false`、`crypto.randomUUID===undefined` 下首页正常渲染、控制台无 TypeError
+- **人工审核**：待审核
+- **遗留问题**：无（极端旧环境会使用 `Math.random` 兜底，仅用于非安全敏感 ID）
+
+
 
 
 

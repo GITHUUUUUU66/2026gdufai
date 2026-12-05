@@ -2,6 +2,7 @@ import { captureFeedbackText, type CaptureDraft, type CaptureFeedbackCode, type 
 import type { PatchedTransaction, TransactionItem } from '../../types/contract';
 import { deviceDateTimeLocal, deviceNowIso, parseDateTime, toDatetimeLocal } from '../../utils/datetime';
 import { centsToYuanNumber, yuanToCents } from '../../utils/money';
+import { createUuid } from '../../utils/uuid';
 
 export interface InlineDraftItemState {
   recordId: string;
@@ -65,7 +66,7 @@ export function buildInlineImportBatch(row: InlineDraftItemState, userId: string
   return {
     batch: {
       version: 1,
-      batchId: `b_chat_${crypto.randomUUID()}`,
+      batchId: `b_chat_${createUuid()}`,
       sentAt,
       records: [{
         recordId: row.recordId, userId, direction: row.direction, amount: centsToYuanNumber(cents),

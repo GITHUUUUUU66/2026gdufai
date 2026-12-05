@@ -9,9 +9,10 @@ import { captureContextKey, resetCaptureForAccountSwitch } from './composables/u
 import { assistantChatKey, createAssistantChat } from './composables/useAssistantChat';
 import { useAuthSession } from './composables/useAuthSession';
 import { nowIso } from './utils/datetime';
+import { createUuid } from './utils/uuid';
 
 const auth = useAuthSession();
-const sessionId = crypto.randomUUID();
+const sessionId = createUuid();
 provide(captureContextKey, () => {
   const sentAt = nowIso();
   return { sessionId, userId: auth.currentUserId.value, sentAt, chatAt: sentAt };
