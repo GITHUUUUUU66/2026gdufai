@@ -860,3 +860,20 @@
 - **验证**：`tsc --noEmit`、`eslint` 通过；`query-extra` / `transactions` / `transactions-keyword` 34 例通过；后端全量 `vitest run` 45 文件 **453 例**全通过
 - **人工审核**：待另一位协作者复核（作者不能自审）
 - **遗留问题**：文档同步（契约 §2.14.10 TRUST_PROXY 行、§2.13 DEMO_USER_ID、GLOSSARY §2/§9 术语统一）仍待处理
+
+### LOG-Tarnishedtaffy-20261205-18
+
+- **时间**：2026-12-05 17:32（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：docs / 契约 / GLOSSARY / `docs/sync-112-trust-glossary` / 待建（Refs #112 文档同步）
+- **任务**：同步 #112 文档滞后项：补 `TRUST_PROXY` 契约行、修正固定 `DEMO_USER_ID` 表述、统一审计术语
+- **关键提示词**：「开始审议 然后做未完成的部分」
+- **代理做了什么**：
+  - 契约 §2.14.9：`Secure` 与 `X-Forwarded-Host` 采信条件明确为 `TRUST_PROXY=true`，补充未开启时按直连请求处理
+  - 契约 §2.14.10 环境变量表补 `TRUST_PROXY | false` 行
+  - 契约 §2.11 原始小票鉴权由「当前 `DEMO_USER_ID`」改为「当前已认证 `userId`」，与多用户隔离实现一致
+  - `GLOSSARY.md` §2 模块名由「异常消费审计」统一为「异常审计」，定义中引用 §9「月度收支异常审计」，并保留禁用词提示
+- **决策**：`TRUST_PROXY` 属既已声明的配置，仅补文档不升契约版本；术语以 §9 的精确名称为主，§2 用上位词「异常审计」避免与单笔异常混淆；不改已合并日志与代码
+- **验证**：纯文档改动，未运行代码测试；`git diff` 仅涉及 `docs/contracts/module2-interface-v1.md`、`docs/GLOSSARY.md` 与本日志
+- **人工审核**：待另一位协作者复核（作者不能自审）
+- **遗留问题**：P2 前端校验/ChatInlineDraftCard 重复检查/rawText 预览等低优先项未处理

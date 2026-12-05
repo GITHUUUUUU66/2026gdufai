@@ -660,7 +660,7 @@ POST /api/transactions/tx_xxx/void
 
 `GET /api/transactions/:id/receipt` 返回已确认的图片账单所关联的原始小票。
 
-- 请求参数仅使用路径中的账单 `id`。按 §0.1 先鉴权，再以当前 `DEMO_USER_ID` 缩小账单查找范围。客户端不传文件路径。
+- 请求参数仅使用路径中的账单 `id`。按 §0.1 先鉴权，再以当前已认证 `userId` 缩小账单查找范围。客户端不传文件路径。
 - `200 OK` 返回原始图像字节，`Content-Type` 为 `image/jpeg`、`image/png` 或 `image/webp`，并设置 `Cache-Control: private, no-store`、`Content-Disposition: inline` 和 `X-Content-Type-Options: nosniff`。
 - 找不到当前账本的有效已确认账单时返回 `404 TRANSACTION_NOT_FOUND`，`field: "id"`。不存在、归属其他用户及已作废账单使用相同响应。
 - 文字或语音账单、图片账单没有有效 `sourceRef`、非图片附件、文件丢失或无法安全读取时，统一返回 `404 RECEIPT_NOT_FOUND`，`field: "receipt"`。
@@ -871,11 +871,11 @@ POST /api/transactions/tx_xxx/void
 | `HttpOnly` | 始终设置 |
 | `SameSite` | `Lax` |
 | `Max-Age` | `AUTH_SESSION_TTL_SEC`（默认 604800 秒） |
-| `Secure` | `AUTH_COOKIE_SECURE=true` 或 `X-Forwarded-Proto: https` 时附加 |
+| `Secure` | `AUTH_COOKIE_SECURE=true` 或（`TRUST_PROXY=true` 且请求头 `X-Forwarded-Proto: https`）时附加 |
 | 清除 | `Max-Age=0`，其余属性保持一致 |
 
-- Cookie 会话的写请求（非 GET/HEAD/OPTIONS）要求 `Origin` 的 host 与 `X-Forwarded-Host`（优先）或 `Host` 一致，否则返回 `403 FORBIDDEN`。缺失 `Origin` 的脚本请求放行。
-- 该 `Origin` 校验依赖反代正确设置 `X-Forwarded-Host`；与 `TRUST_PROXY` 策略需保持一致。
+- Cookie 会话的写请求（非 GET/HEAD/OPTIONS）要求 `Origin` 的 host 与 `TRUST_PROXY=true` 时的 `X-Forwarded-Host`（优先）或 `Host` 一致，否则返回 `403 FORBIDDEN`。缺失 `Origin` 的脚本请求放行。
+- `X-Forwarded-*` 仅在 `TRUST_PROXY=true` 时采信；未开启时一律按直连请求处理，避免伪造反代头绕过同源校验。
 
 ### 2.14.10 环境变量与默认值
 
@@ -885,6 +885,7 @@ POST /api/transactions/tx_xxx/void
 | `AUTH_ALLOW_REGISTER` | 生产 `false` / 非生产 `true` | 是否开放自助注册；docker compose 演示容器显式默认 `true` |
 | `AUTH_SESSION_TTL_SEC` | `604800` | 会话与 Cookie 有效期（秒），须为正整数 |
 | `AUTH_COOKIE_SECURE` | `false` | 强制 Cookie 追加 `Secure` |
+| `TRUST_PROXY` | `false` | 是否信任反向代理的 `X-Forwarded-For` / `X-Forwarded-Host` / `X-Forwarded-Proto`；仅在可信反代后部署时设为 `true` |
 | `AUTH_ADMIN_USERNAME` | 空 | 启动期预置管理员用户名（绑定 `DEMO_USER_ID`） |
 | `AUTH_ADMIN_PASSWORD` | 空 | 预置管理员明文密码；未配置 hash 时使用，受 §2.14.13 密码规则约束 |
 | `AUTH_ADMIN_PASSWORD_HASH` | 空 | 预置管理员 `scrypt$N$r$p$salt$hash` 哈希，优先于明文密码 |
