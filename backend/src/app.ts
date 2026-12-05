@@ -16,6 +16,7 @@ import {
   type AuthRole,
   type AuthUserView
 } from './modules/auth/index.ts';
+import { registerAuditRoutes } from './modules/audit/index.ts';
 import { registerBudgetEmailNotifications, registerBudgetRoutes } from './modules/budget/index.ts';
 import {
   createCaptureExtractor,
@@ -162,6 +163,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(registerAuthRoutes, { rateLimiter });
   void app.register(registerLedgerRoutes, { readUpload: (sourceRef: string) => readCaptureUpload(deps.config.uploadDir, sourceRef) });
   void app.register(registerBudgetRoutes);
+  void app.register(registerAuditRoutes);
   if (deps.config.smtpMissingFields !== undefined) {
     app.log.warn({ fields: deps.config.smtpMissingFields }, '预算邮件 SMTP 配置缺项，邮件通知未启用');
   }

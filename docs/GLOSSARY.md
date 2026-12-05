@@ -124,3 +124,15 @@
 | 个人日志 | agent log | `docs/agent-logs/<github-id>.md`，本人代理只追加 | 「工作记录」 |
 | 汇总日志 | summary log | `docs/agent-logs/SUMMARY.md`，仅 reviewer 代理维护 | — |
 | 日志条目编号 | `LOG-<github-id>-YYYYMMDD-NN` | 单条会话日志的唯一编号 | — |
+
+## 9. 异常审计
+
+| 标准中文 | 代码标识 | 定义 | 禁用 / 易混说法 |
+|---|---|---|---|
+| 月度收支异常审计 | monthly audit / `GET /api/audit/monthly` | 把「审计月」与基线中位数按类别 × 方向对比，返回支出偏高、收入偏低的类别 | 「异常检测」「风控」 |
+| 审计月 | `month` | 被审计的完整自然月（`YYYY-MM`，早于当前月；省略时取上海时区上一个完整自然月） | 「本月」「当月」 |
+| 基线月 | `baselineMonths` | 审计月之前最近 N 个有有效账单的完整自然月，升序 | 「历史月」「参考月」 |
+| 基线中位数 | `medianCents` | 该类别在各基线月合计金额的中位数（缺月按 0 计；偶数取中间两值均值并四舍五入到分） | 「平均值」 |
+| 异常类别 | finding / `expenseAboveMedian` / `incomeBelowMedian` | 支出类别当月高于中位数且达到门限，或收入类别当月低于中位数且达到门限 | 「异常账单」「可疑交易」 |
+| 新增类别 | `isNew` / `newIncomeCategories` | 基线中位数为 0、审计月首次有金额的类别；支出侧并入 `expenseAboveMedian` 且无百分比，收入侧单列 | 「新消费」 |
+| 差额 / 百分比 | `deltaCents` / `deltaPercent` | `observedCents - medianCents`（收入为负表示缺口）；百分比保留 1 位小数，中位数为 0 时为 `null` | 「涨幅」（收入方向） |

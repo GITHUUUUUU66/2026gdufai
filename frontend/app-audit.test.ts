@@ -1,0 +1,97 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
+import { getMonthlyAudit } from './src/api/audit';
+import { mockMonthlyAudit } from './src/mock/audit';
+import StatsAuditCard from './src/components/StatsAuditCard.vue';
+import { dispatch, findNode, mountUi, visibleText } from './test-support/app-renderer';
+
+vi.mock('./src/api/audit', async importOriginal => ({
+  ...(await importOriginal<typeof import('./src/api/audit')>()),
+  getMonthlyAudit: vi.fn(),
+}));
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it('mock 审计按类别与方向对比基线中位数，并给出金额与百分比', () => {
+  const res = mockMonthlyAudit('2026-11');
+  expect(res.status).toBe('ok');
+  expect(res.baselineMonths).toEqual(['2026-08', '2026-09', '2026-10']);
+  expect(res.availableBaselineMonths).toBe(3);
+  expect(res.thresholds).toMatchObject({ baselineMonths: 3, minBaselineMonths: 2, expenseMinDeltaCents: 3000, incomeMinDeltaCents: 10000 });
+
+  const dining = res.expenseAboveMedian.find(item => item.categoryId === 1)!;
+  expect(dining).toMatchObject({ observedCents: 6250, medianCents: 3200, deltaCents: 3050, deltaPercent: 95.3, isNew: false });
+  const education = res.expenseAboveMedian.find(item => item.categoryId === 7)!;
+  expect(education).toMatchObject({ observedCents: 8900, isNew: true, deltaPercent: null });
+  const shopping = res.expenseAboveMedian.find(item => item.categoryId === 3)!;
+  expect(shopping).toMatchObject({ observedCents: 16800, isNew: true });
+  expect(res.expenseAboveMedian.map(item => item.categoryId)).toEqual([3, 7, 1]);
+
+  const salary = res.incomeBelowMedian.find(item => item.categoryId === 9)!;
+  expect(salary).toMatchObject({ observedCents: 150000, medianCents: 200000, deltaCents: -50000, deltaPercent: -25, isNew: false });
+  expect(res.newIncomeCategories.map(item => item.categoryId)).toEqual([12]);
+
+  expect(res.summary.expense).toEqual({ observedCents: 32350, medianCents: 3800, deltaCents: 28550, deltaPercent: 751.3 });
+  expect(res.summary.income).toEqual({ observedCents: 1350000, medianCents: 200000, deltaCents: 1150000, deltaPercent: 575 });
+});
+
+it('基线不足、空月与非法月份分别返回对应状态或 422', () => {
+  const insufficient = mockMonthlyAudit('2026-09');
+  expect(insufficient.status).toBe('insufficient_history');
+  expect(insufficient.availableBaselineMonths).toBe(1);
+  expect(insufficient.summary.expense).toEqual({ observedCents: 3800, medianCents: null, deltaCents: null, deltaPercent: null });
+  expect(insufficient.expenseAboveMedian).toEqual([]);
+
+  const empty = mockMonthlyAudit('2026-07');
+  expect(empty.status).toBe('empty_month');
+  expect(empty.summary.expense.observedCents).toBe(0);
+
+  expect(() => mockMonthlyAudit('2026-13')).toThrowError(/YYYY-MM/);
+  expect(() => mockMonthlyAudit('2026-12')).toThrowError(/已经结束的自然月/);
+});
+
+it('卡片展示支出偏高、收入偏低与新增类别，并支持切换审计月', async () => {
+  vi.mocked(getMonthlyAudit).mockResolvedValue(mockMonthlyAudit('2026-11'));
+  const mounted = mountUi(StatsAuditCard, {});
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await nextTick();
+    expect(getMonthlyAudit).toHaveBeenCalledTimes(1);
+    const text = visibleText(mounted.root);
+    expect(text).toContain('月度收支异常');
+    expect(text).toContain('支出高于中位数');
+    expect(text).toContain('收入低于中位数');
+    expect(text).toContain('餐饮');
+    expect(text).toContain('新增');
+    expect(text).toContain('+¥30.50');
+    expect(text).toContain('+95.3%');
+    expect(text).toContain('工资');
+    expect(text).toContain('-¥500.00');
+    expect(text).toContain('-25.0%');
+    expect(text).toContain('新增收入类别');
+
+    vi.mocked(getMonthlyAudit).mockResolvedValue(mockMonthlyAudit('2026-10'));
+    await dispatch(findNode(mounted.root, 'audit-month-input'), 'change', '2026-10');
+    expect(getMonthlyAudit).toHaveBeenLastCalledWith('2026-10');
+  } finally {
+    mounted.unmount();
+  }
+});
+
+it('汇总行基线为 0 时显示“—”而不是“新增类别”', async () => {
+  const result = mockMonthlyAudit('2026-11');
+  result.summary.expense = { observedCents: 10000, medianCents: 0, deltaCents: 10000, deltaPercent: null };
+  vi.mocked(getMonthlyAudit).mockResolvedValue(result);
+  const mounted = mountUi(StatsAuditCard, {});
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await nextTick();
+    const text = visibleText(mounted.root);
+    expect(text).toContain('+¥100.00（—）');
+    expect(text).not.toContain('+¥100.00（新增类别）');
+  } finally {
+    mounted.unmount();
+  }
+});

@@ -9,13 +9,16 @@ import {
   type OcrEndpointConfig,
   type OcrProtocol
 } from './ai.ts';
+import { loadAuditConfig, type AuditConfig } from './audit.ts';
 
 export {
   loadAiConfig,
+  loadAuditConfig,
   type AiConfig,
   type AiEndpointConfig,
   type AsrEndpointConfig,
   type AsrProtocol,
+  type AuditConfig,
   type OcrEndpointConfig,
   type OcrProtocol
 };
@@ -48,6 +51,8 @@ export interface AppConfig {
   readonly smtp?: SmtpConfig;
   /** 部分设置 SMTP 时，仅记录缺少的环境变量名称。 */
   readonly smtpMissingFields?: readonly string[];
+  /** 月度收支异常审计阈值；测试构造最小 AppConfig 时可省略（路由回退默认值）。 */
+  readonly audit?: AuditConfig;
 }
 
 function readOptionalTrimmed(value: string | undefined): string | null {
@@ -101,6 +106,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     authAdminPassword: readOptionalTrimmed(env.AUTH_ADMIN_PASSWORD),
     authAdminPasswordHash: readOptionalTrimmed(env.AUTH_ADMIN_PASSWORD_HASH),
     ai: loadAiConfig(env),
-    ...loadSmtpConfig(env)
+    ...loadSmtpConfig(env),
+    audit: loadAuditConfig(env)
   };
 }

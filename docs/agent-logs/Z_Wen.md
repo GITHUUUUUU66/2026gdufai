@@ -722,3 +722,40 @@ ejected；
 - **验证**：`pnpm -r typecheck` 全绿；`pnpm -r test` backend 34 文件 **353 例**、frontend 14 文件 **78 例**全通过；`pnpm -r lint` 通过；`git diff --check` 无输出
 - **人工审核**：待 Tarnishedtaffy 复审
 - **遗留问题**：PR #54 合并后 #38 自动关闭
+
+### LOG-Z_Wen-20261204-01
+
+- **时间**：2026-12-04 23:20（+08:00）
+- **工具/模型**：DeepSeek Harness / deepseek-flash
+- **模块 / 分支 / PR**：M2（月度收支异常审计）/ `feat/m2-audit-monthly` / 待开（Closes #108，契约 v1.13 §2.15）
+- **任务**：按 issue #108 与 mianyoubiaoqing 确认的规则，实现类别级月度收支异常审计后端接口与统计页卡片
+- **关键提示词**：用户发 #108 链接；#108 待确认三项（newIncomeCategories、阈值默认、路径）由 reviewer 与异常规则负责人确认后进入实现
+- **代理做了什么**：
+  - 新增 `backend/src/config/audit.ts`（7 个 `AUDIT_*` 环境变量、范围校验、默认值、`loadAuditConfig`）并接入 `config/index.ts` 与 `app.ts`
+  - 新增 `backend/src/modules/audit/{types,repository,service,routes,index}.ts`：`GET /api/audit/monthly?month=YYYY-MM`；基线取审计月前最近 N 个有账目的完整自然月；类别 × 方向比较中位数，支出看突增、收入看缺口，新增类别单独标记；非 ok 状态不返回中位数/差额/百分比
+  - 新增 `backend/test/m2/audit-monthly.test.ts` 11 例：正常月份（11 条断言）、insufficient_history、empty_month、非法/未来月份 422、默认上个月、阈值覆盖回显、401、用户隔离、偶数月中位数四舍五入
+  - 契约升 v1.13：新增 §2.15.1–2.15.8（端点、请求、响应示例、字段语义、计算口径、环境变量、错误、兼容性），§5 记录 v1.13；`.env.example` 与 README 同步 7 个 `AUDIT_*` 变量；GLOSSARY 新增「9. 异常审计」术语
+  - 前端新增 `api/audit.ts`、`mock/audit.ts`（与后端同口径的 mock 计算）、`mock/history.ts`（2026-08/09/10 基线历史，仅审计内部合并，不污染共享 store）、`components/StatsAuditCard.vue`（月份切换、insufficient_history/empty_month 空态、支出两列与新增收入、401 唤起登录），`StatsView.vue` 接入；`test-support/app-renderer.ts` 补 mock 分支
+  - 新增 `frontend/app-audit.test.ts` 3 例（mock 计算、边界状态、卡片渲染与切月重取）
+- **决策**：审计月必须是已结束的完整自然月；基线月只取「有有效账目」的月份；中位数缺月按 0；百分比 = 差额 / 中位数（保留 1 位小数，新类别返回 null）；阈值全部走环境变量并在响应 `thresholds` 回显；本功能只读聚合，不写 `transactions.anomaly_flag`（单笔异常另起变更）
+- **验证**：`pnpm -r typecheck` 全绿；`pnpm -r lint` exit 0；`pnpm -r test` backend 41 文件 **414 例**、frontend 32 文件 **172 例**全通过；`VITE_USE_MOCK=false pnpm --filter frontend build` 通过（189 modules，js 307.48 kB / css 93.13 kB）；`git diff --check` 无输出
+- **人工审核**：待 Tarnishedtaffy 复审（PR 待开）
+- **遗留问题**：单笔异常与 `anomaly_flag` 写入不在本 PR；M3 对话工具接入待后续；真实 QQ/微信群通知不涉及
+
+### LOG-Z_Wen-20261205-01
+
+- **时间**：2026-12-05 11:10（+08:00）
+- **工具/模型**：DeepSeek Harness / deepseek-flash
+- **模块 / 分支 / PR**：M2（月度收支异常审计）/ `feat/m2-audit-monthly` / #111
+- **任务**：处理 PR #111 review 6200035885：2 项 P2、3 项 P3 与日志/账号流程确认
+- **关键提示词**：reviewer 结论「实现与契约基本一致，CI 通过；有 2 项 P2 建议修复」
+- **代理做了什么**：
+  - `backend/src/config/audit.ts`：`readInt` 由 `Number.parseInt` 改为「`/^\d+$/` 纯十进制 + `Number` + 范围校验」，`3abc`/`3.5`/`0x10` 等非法值在启动期报错，与 README/§2.15.6 承诺一致
+  - `backend/src/modules/audit/routes.ts`：`firstValue` 换成 `readMonth`，`month` 为重复参数、空串或非字符串时返回 `422 INVALID_QUERY_PARAM`（field=month），不再静默回落默认月；契约 §2.15.2 同步写明
+  - `frontend/src/components/StatsAuditCard.vue`：汇总行新增 `summaryPercent`，`deltaPercent=null` 显示「—」，仅类别 finding 保留「新增类别」；标题由「上月收支异常」改为「月度收支异常」
+  - 测试：后端 `audit-monthly.test.ts` 由 11 例增至 **14 例**（新增配置非法值启动报错、合法值首尾空格、month 重复/空串 422）；前端 `app-audit.test.ts` 由 3 例增至 **4 例**（新增汇报基线为 0 显示「—」、标题断言更新）
+- **决策**：拒绝十六进制/小数/带后缀的环境变量，比 `Number.isInteger` 更严格；`month` 出现即必须合法（契约写明 422 而非回落）；汇总与 finding 的「新增类别」语义分开；P3 的 `substr(occurred_date,1,7)` 索引问题记录为遗留（当前单用户演示数据量小），不改查询形状
+- **流程确认**：PR #111 的推送账号 `ONFAIL` 是 Z_Wen 的代理 GitHub 账号，日志继续按分工写 `docs/agent-logs/Z_Wen.md`（与历史条目一致）；上一条日志中「PR 待开」已由本条目更正为 PR #111
+- **验证**：`pnpm -r typecheck` 全绿；`pnpm -r lint` exit 0；`pnpm -r test` backend 41 文件 **417 例**、frontend 32 文件 **173 例**全通过；`VITE_USE_MOCK=false pnpm --filter frontend build` 通过（js 307.52 kB / css 93.13 kB）；`git diff --check` 无输出
+- **人工审核**：请 Tarnishedtaffy 复审
+- **遗留问题**：P3 索引优化、单笔异常与 `anomaly_flag` 写入、M3 对话工具接入
