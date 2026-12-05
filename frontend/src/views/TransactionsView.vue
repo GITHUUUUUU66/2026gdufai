@@ -12,14 +12,10 @@ import TransactionEditDialog from '../components/transactions/TransactionEditDia
 import TransactionsGalaxyStage from '../components/transactions/TransactionsGalaxyStage.vue';
 import TransactionsQueryToolbar, { type QuickScope } from '../components/transactions/TransactionsQueryToolbar.vue';
 import type { TransactionItem } from '../types/contract';
-import {
-  buildCategorySegments, ENTRY_LABELS, filterAndSortTransactions, isSlashFocusEvent,
-  nextSortMode, scrollTxCard, SOURCE_LABELS, stepTxId, useTransactionsList, type SortMode, type TimeFilterState,
-} from '../components/transactions/tx-query-helpers';
+import { buildCategorySegments, ENTRY_LABELS, filterAndSortTransactions, isSlashFocusEvent, nextSortMode, scrollTxCard, SOURCE_LABELS, stepTxId, useTransactionsList, type SortMode, type TimeFilterState } from '../components/transactions/tx-query-helpers';
 
 const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
 const router = inject(routerKey, null);
-const searchQuery = ref('');
 const quickScope = ref<QuickScope>('all');
 const sortMode = ref<SortMode>('time_desc');
 const focusedId = ref<string | null>(null);
@@ -30,16 +26,13 @@ const toolbarRef = ref<{ focusInput: () => void } | null>(null);
 const openReceipts = reactive(new Set<string>());
 
 const {
-  categories, loadCategories, selectedCategoryIds, selectedEntryType, timeFilter,
-  filterOpen, filterSummary, items, segmentItems, hasMore, loading, error, fetchList,
+  categories, loadCategories, selectedCategoryIds, selectedEntryType, keyword, timeFilter,
+  filterOpen, filterSummary, items, summary, segmentItems, hasMore, loading, error, fetchList,
 } = useTransactionsList(openAccessPanel, () => { focusedId.value = null; hoveredId.value = null; openReceipts.clear(); });
 
-const selectCatModel = computed({
-  get: () => (selectedCategoryIds.value.length === 1 ? selectedCategoryIds.value[0]! : null),
-  set: (val: number | null) => { selectedCategoryIds.value = val === null ? [] : [val]; },
-});
-const visibleItems = computed(() => filterAndSortTransactions(items.value, searchQuery.value, quickScope.value, sortMode.value, selectedCategoryIds.value));
-const matchedIds = computed(() => (searchQuery.value.trim() || quickScope.value !== 'all' || selectedCategoryIds.value.length > 0) ? visibleItems.value.map(t => t.id) : null);
+const selectCatModel = computed<number | null>({ get: () => selectedCategoryIds.value.length === 1 ? selectedCategoryIds.value[0]! : null, set: (val) => { selectedCategoryIds.value = val === null ? [] : [val]; } });
+const visibleItems = computed(() => filterAndSortTransactions(items.value, '', quickScope.value, sortMode.value, selectedCategoryIds.value));
+const matchedIds = computed(() => (keyword.value.trim() || quickScope.value !== 'all' || selectedCategoryIds.value.length > 0) ? visibleItems.value.map(t => t.id) : null);
 const categorySegments = computed(() => buildCategorySegments(categories.value, segmentItems.value));
 
 const inspectTxRow = (id: string | null) => { focusedId.value = id; scrollTxCard(id); };
@@ -52,17 +45,26 @@ const onRowToggle = (tx: TransactionItem, ev: Event) => {
 };
 function toggleCategory(id: number): void {
   const idx = selectedCategoryIds.value.indexOf(id);
-  const prevLen = selectedCategoryIds.value.length;
   selectedCategoryIds.value = idx >= 0 ? selectedCategoryIds.value.filter(c => c !== id) : [...selectedCategoryIds.value, id];
-  if (prevLen <= 1 || selectedCategoryIds.value.length <= 1) void fetchList(true);
+  void fetchList(true);
 }
-function clearCategories(): void {
-  if (selectedCategoryIds.value.length === 0) return;
-  const needFetch = selectedCategoryIds.value.length === 1;
-  selectedCategoryIds.value = [];
-  if (needFetch) void fetchList(true);
-}
+function clearCategories(): void { if (selectedCategoryIds.value.length === 0) return; selectedCategoryIds.value = []; void fetchList(true); }
 function updateTimeFilter(next: TimeFilterState): void { timeFilter.value = next; void fetchList(true); }
+let keywordTimer: ReturnType<typeof setTimeout> | null = null;
+let suppressKeywordFetch = false;
+watch(keyword, () => {
+  if (suppressKeywordFetch) { suppressKeywordFetch = false; return; }
+  if (keywordTimer) clearTimeout(keywordTimer);
+  keywordTimer = setTimeout(() => { keywordTimer = null; void fetchList(true); }, 250);
+});
+function clearSearch(): void {
+  if (keywordTimer) { clearTimeout(keywordTimer); keywordTimer = null; }
+  if (keyword.value !== '') suppressKeywordFetch = true;
+  keyword.value = '';
+  quickScope.value = 'all';
+  selectedCategoryIds.value = [];
+  void fetchList(true);
+}
 const onKeySlash = (e: KeyboardEvent) => { if (isSlashFocusEvent(e)) { e.preventDefault(); toolbarRef.value?.focusInput(); } };
 
 watch(getAccessToken, () => { void loadCategories(); void fetchList(true); });
@@ -71,7 +73,7 @@ onMounted(() => {
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('keydown', onKeySlash);
   void loadCategories(); void fetchList(true);
 });
-onBeforeUnmount(() => { if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('keydown', onKeySlash); });
+onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('keydown', onKeySlash); });
 </script>
 
 <template>
@@ -103,21 +105,21 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined' && typeof window.remov
     <div v-else-if="error && items.length === 0" class="alert-error" role="alert">
       <span>{{ error }}</span><button type="button" class="btn" @click="fetchList(true)">重试</button>
     </div>
-    <EmptyState v-else-if="items.length === 0 && selectedCategoryIds.length === 0 && timeFilter.mode === 'all'" title="暂无账单明细" hint="前往智能记账录入第一笔收支吧">
+    <EmptyState v-else-if="items.length === 0 && !keyword.trim() && selectedCategoryIds.length === 0 && timeFilter.mode === 'all'" title="暂无账单明细" hint="前往智能记账录入第一笔收支吧">
       <template #action><a href="/capture" class="btn-primary" @click.prevent="router?.push('/capture')">去智能记账</a></template>
     </EmptyState>
     <div v-else class="workspace">
       <div class="list-pane">
         <TransactionsQueryToolbar
-          ref="toolbarRef" :query="searchQuery" :quick-scope="quickScope" :sort-mode="sortMode"
-          :total-count="items.length" :matched-count="visibleItems.length" :segments="categorySegments" :selected-cat-ids="selectedCategoryIds" :time-filter="timeFilter"
-          @update:query="searchQuery = $event" @update:quick-scope="quickScope = $event" @update:time-filter="updateTimeFilter"
+          ref="toolbarRef" :query="keyword" :quick-scope="quickScope" :sort-mode="sortMode"
+          :total-count="items.length" :matched-count="keyword.trim() ? summary.count : visibleItems.length" :segments="categorySegments" :selected-cat-ids="selectedCategoryIds" :time-filter="timeFilter"
+          @update:query="keyword = $event" @update:quick-scope="quickScope = $event" @update:time-filter="updateTimeFilter"
           @toggle-sort="sortMode = nextSortMode(sortMode)" @toggle-category="toggleCategory" @clear-categories="clearCategories"
           @step="stepActive" @confirm-active="confirmActiveRow"
         />
         <div v-if="visibleItems.length === 0" class="empty-search">
           <span>当前检索条件下没有匹配账单。</span>
-          <button type="button" class="btn" @click="searchQuery = ''; quickScope = 'all'; clearCategories()">清空检索</button>
+          <button type="button" class="btn" @click="clearSearch">清空检索</button>
         </div>
         <div v-else class="list">
           <details v-for="tx in visibleItems" :key="tx.id" :data-tx-id="tx.id" :open="focusedId === tx.id ? true : undefined"

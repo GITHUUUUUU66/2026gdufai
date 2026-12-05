@@ -101,6 +101,9 @@ export function mockListTransactions(query: TransactionQuery): TransactionListRe
     if (query.categoryId !== null && query.categoryId !== undefined && tx.category?.id !== query.categoryId) {
       continue;
     }
+    if (query.categoryIds?.length && !query.categoryIds.includes(tx.category?.id ?? -1)) {
+      continue;
+    }
     if (query.direction && tx.direction !== query.direction) {
       continue;
     }
@@ -149,6 +152,7 @@ export function mockListTransactions(query: TransactionQuery): TransactionListRe
   return {
     filter: {
       categoryId: query.categoryId ?? null,
+      categoryIds: query.categoryIds?.length ? [...new Set(query.categoryIds)] : null,
       from: query.from ?? null,
       to: query.to ?? null,
       direction: query.direction ?? null,

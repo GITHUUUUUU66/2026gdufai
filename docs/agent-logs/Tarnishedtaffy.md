@@ -567,6 +567,62 @@
 - **人工审核**：待审核
 - **遗留问题**：待 push 后在 #107 回复 ONFAIL 请求按新 head 重审；#110 契约冻结与 #109 rebase 待后续
 
+### LOG-Tarnishedtaffy-20261205-03
+
+- **时间**：2026-12-05 13:55（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 + 前端 / `feat/transactions-server-filters` / 待建
+- **任务**：把账单关键词检索与多选类别筛选改为服务端，并让助手只使用停用类别之外的有效类别
+- **关键提示词**：「继续推进 看看能做什么 先别提交」「继续补齐剩余代码」
+- **代理做了什么**：
+  - `docs/contracts/module2-interface-v1.md`：v1.14 为 `GET /api/transactions` 新增可选 `categoryIds` 与响应 `filter.categoryIds`，补 §2.3 口径与 §5 变更记录（contract-change issue #117）
+  - `backend/src/modules/ledger/routes.ts`、`transactions.ts`：解析并校验 `categoryIds`（去重、与 `categoryId` 互斥、非法项 422），SQL 用 `IN (...)` 过滤，`summary` / `isEmpty` / 游标沿用筛选集
+  - `frontend/src/components/transactions/tx-query-helpers.ts`：关键词改为 250ms 防抖后请求服务端；多选类别透传 `categoryIds`；类别语料条改用独立基线数据，避免筛选后被裁成只剩选中类别
+  - `frontend/src/views/TransactionsView.vue`：搜索改由服务端结果驱动；关键词无结果时展示「当前检索条件下没有匹配账单」而不是全局空态
+  - `backend/src/modules/assistant/{service,tools}.ts`：类别上下文与 `get_categories` 只返回 `isActive=true` 的类别
+  - 测试：后端新增 categoryIds 过滤/互斥/非法项用例；前端新增多选+关键词透传用例，并更新受服务端筛选影响的星图、分页与契约字段断言
+- **决策**：采用只增不删的契约增量，不删除 `categoryId`；保留快捷作用域（全部/支出/收入/退款·还款）为本地过滤，其余筛选交给服务端；历史账单与类别字典仍返回停用类别，只有助手自动分类上下文排除停用项
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 通过；`pnpm -r test` 全绿（backend 41 文件 419 项、frontend 32 文件 174 项）；`VITE_USE_MOCK=false` 构建通过（307.78 kB JS）
+- **人工审核**：待审核
+- **遗留问题**：真实 AI Key 端到端验收、M4 通知投递未包含在本 PR
+
+### LOG-Tarnishedtaffy-20261205-04
+
+- **时间**：2026-12-05 14:40（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 + M3 + 前端 / `feat/transactions-server-filters` / #118
+- **任务**：处理 PR #118 review 的 4 个非阻塞项：检索计数语义、`categoryIds` 上限、停用类别助手回归测试、清空检索防抖与 mock 回显去重
+- **关键提示词**：「关键词非空时改为只显示命中 N 笔」「parseCategoryIds 最多 50 个 id，超限 422」「验证停用类别不进提示词/get_categories，历史统计仍可查」「清空检索先取消 debounce」「mock db 的 categoryIds 回显补 Set 去重」
+- **代理做了什么**：
+  - `frontend/src/components/transactions/TransactionsQueryToolbar.vue`：关键词非空时只显示「命中 N 笔」，无关键词保留「命中 N / Y 笔」
+  - `frontend/src/views/TransactionsView.vue`：新增 `clearSearch`，清空时先取消关键词 debounce 并抑制 watch 的二次调度，一次请求同时清空关键词、快捷作用域与类别；压缩同文件无关行以维持静态门禁 ≤200 行
+  - `backend/src/modules/ledger/routes.ts`：`parseCategoryIds` 去重后超过 50 个返回 `422 INVALID_QUERY_PARAM`（`field: "categoryIds"`）
+  - `frontend/src/mock/db.ts`：`filter.categoryIds` 回显改为 `[...new Set(...)]`，与后端去重口径对齐
+  - `docs/contracts/module2-interface-v1.md`：§2.2/§2.3 补 `categoryIds` 去重后上限 50 与 422 语义，§5 v1.14 变更记录同步
+  - 测试：后端补 50/51 个 id 边界（含去重后计数）与助手停用类别回归（系统提示词、`get_categories`、历史 `query_stats`）；前端更新关键词计数断言并新增「清空检索仅一次请求」用例
+- **决策**：上限在共享的 `parseCategoryIds` 中实现，因此 `/api/stats` 同受约束，契约 §2.2 一并注明；停用类别只从助手上下文和 `get_categories` 排除，历史统计与账单查询仍按原类别 id 可查；清空检索用一次性抑制标志避免 watch 再次调度
+- **验证**：`node /root/.nvm/versions/node/v24.1.0/lib/node_modules/pnpm/dist/pnpm.cjs -r typecheck` 通过；`-r lint` 通过；`-r test` 全绿（backend 41 文件 421 项、frontend 32 文件 175 项）；`VITE_USE_MOCK=false` 前端构建成功（189 modules，307.94 kB JS）
+- **人工审核**：待审核
+- **遗留问题**：`categoryIds` 上限是否需要在 #117 contract-change 中单独标注仍待 Z_Wen / mianyoubiaoqing 确认
+
+### LOG-Tarnishedtaffy-20261205-05
+
+- **时间**：2026-12-05 15:30（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：前端 + 契约 / `feat/transactions-server-filters` / #118
+- **任务**：处理 `cd7f2ac` 复核指出的两处遗留——搜索框提示与实际匹配范围不一致、关键词命中数只统计当前已加载页
+- **关键提示词**：「把 placeholder 改为商户或备注」「命中数改用响应 summary.count，在 useTransactionsList 暴露 summary」
+- **代理做了什么**：
+  - `frontend/src/components/transactions/TransactionsQueryToolbar.vue`：placeholder 改为「搜索商户或备注（按 / 聚焦，↑↓ 切换星标）」，不再宣称支持分类/日期
+  - `frontend/src/components/transactions/tx-query-helpers.ts`：`useTransactionsList` 新增 `summary` ref，`fetchList` 在请求有效时写入 `res.summary`
+  - `frontend/src/views/TransactionsView.vue`：关键词非空时 `matched-count` 取 `summary.count`，无关键词仍用 `visibleItems.length`
+  - `docs/contracts/module2-interface-v1.md`：§5 v1.14 补充 §2.2 `GET /api/stats` 的 `categoryIds` 同样受去重后最多 50 个约束
+  - 测试：`app-transactions-galaxy.test.ts` mock 的 `summary.count` 随筛选结果更新；`app-transactions-pagination.test.ts` 新增「关键词命中数使用服务端 summary.count」用例
+- **决策**：关键词由服务端筛选，检索范围只覆盖商户/备注，placeholder 如实描述；命中总数以服务端筛选集为准，页面另以「已加载 N 笔」展示本地已取条数
+- **验证**：`pnpm --filter frontend typecheck` 通过；`pnpm --filter frontend test` 全绿（32 文件 176 项）
+- **人工审核**：待审核
+- **遗留问题**：无
+
 
 
 

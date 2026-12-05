@@ -23,8 +23,8 @@ import {
   type UpdateCategoryInput
 } from './categories.ts';
 
-function invalid(message: string): never {
-  throw new AppError('INVALID_QUERY_PARAM', 422, message);
+function invalid(message: string, field?: string): never {
+  throw new AppError('INVALID_QUERY_PARAM', 422, message, field === undefined ? {} : { field });
 }
 
 /** 类别为全站共享资源：无认证的开放模式或 admin 可写，普通注册用户只读。 */
@@ -71,15 +71,21 @@ function parseOrder(value: string | undefined): StatsOrder {
   return invalid('order 必须是 asc / desc');
 }
 
+const MAX_CATEGORY_IDS = 50;
+
 function parseCategoryIds(value: string | undefined): number[] | undefined {
   if (value === undefined || value === '') {
     return undefined;
   }
   const parts = value.split(',').map((item) => Number(item.trim()));
   if (parts.some((item) => !Number.isInteger(item) || item <= 0)) {
-    return invalid('categoryIds 必须是逗号分隔的正整数');
+    return invalid('categoryIds 必须是逗号分隔的正整数', 'categoryIds');
   }
-  return parts;
+  const unique = [...new Set(parts)];
+  if (unique.length > MAX_CATEGORY_IDS) {
+    return invalid(`categoryIds 去重后最多 ${MAX_CATEGORY_IDS} 个 id`, 'categoryIds');
+  }
+  return unique;
 }
 
 interface LedgerRoutesOptions {
@@ -159,12 +165,17 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
   app.get('/api/transactions', async (request, reply) => {
     const query = request.query as Record<string, unknown>;
     const categoryIdText = firstValue(query.categoryId);
+    const categoryIds = parseCategoryIds(firstValue(query.categoryIds));
+    if (categoryIdText !== undefined && categoryIds !== undefined) {
+      invalid('categoryId 与 categoryIds 不能同时使用', 'categoryIds');
+    }
     const limitText = firstValue(query.limit);
     const directionText = firstValue(query.direction);
     const entryTypeText = firstValue(query.entryType);
 
     const listQuery: TransactionListQuery = {
       categoryId: categoryIdText === undefined ? undefined : Number(categoryIdText),
+      categoryIds,
       from: firstValue(query.from),
       to: firstValue(query.to),
       direction:

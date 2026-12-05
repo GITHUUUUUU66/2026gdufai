@@ -87,6 +87,7 @@ export async function listTransactions(query: TransactionQuery = {}, signal?: Ab
   if (query.categoryId !== null && query.categoryId !== undefined) {
     params.set('categoryId', String(query.categoryId));
   }
+  if (query.categoryIds?.length) params.set('categoryIds', query.categoryIds.join(','));
   if (query.direction) params.set('direction', query.direction);
   if (query.from) params.set('from', query.from);
   if (query.to) params.set('to', query.to);

@@ -4,6 +4,8 @@ import type { Direction } from './types.ts';
 
 export interface TransactionListQuery {
   readonly categoryId?: number;
+  /** v1.14：多选类别；与 categoryId 互斥。 */
+  readonly categoryIds?: readonly number[];
   readonly from?: string;
   readonly to?: string;
   readonly direction?: 'expense' | 'income';
@@ -39,6 +41,7 @@ export interface TransactionItem {
 export interface TransactionListResult {
   filter: {
     categoryId: number | null;
+    categoryIds: number[] | null;
     from: string | null;
     to: string | null;
     direction: 'expense' | 'income' | null;
@@ -178,12 +181,24 @@ export function listTransactions(db: Db, userId: string, query: TransactionListQ
     invalid('from 不能晚于 to');
   }
   const keyword = normalizeKeyword(query.keyword);
+  if (query.categoryId !== undefined && query.categoryIds !== undefined) {
+    invalid('categoryId 与 categoryIds 不能同时使用', 'categoryIds');
+  }
+  if (query.categoryIds !== undefined) {
+    if (query.categoryIds.length === 0 || query.categoryIds.some((id) => !Number.isInteger(id) || id <= 0)) {
+      invalid('categoryIds 必须是逗号分隔的正整数', 'categoryIds');
+    }
+  }
 
   const filterConditions: string[] = [];
   const filterParams: Array<string | number> = [];
   if (query.categoryId !== undefined) {
     filterConditions.push('t.category_id = ?');
     filterParams.push(query.categoryId);
+  }
+  if (query.categoryIds !== undefined) {
+    filterConditions.push(`t.category_id IN (${query.categoryIds.map(() => '?').join(', ')})`);
+    filterParams.push(...query.categoryIds);
   }
   if (query.from !== undefined) {
     filterConditions.push('t.occurred_date >= ?');
@@ -302,6 +317,7 @@ export function listTransactions(db: Db, userId: string, query: TransactionListQ
   return {
     filter: {
       categoryId: query.categoryId ?? null,
+      categoryIds: query.categoryIds === undefined ? null : [...query.categoryIds],
       from: query.from ?? null,
       to: query.to ?? null,
       direction: query.direction ?? null,

@@ -686,6 +686,70 @@ describe('POST /api/assistant/chat Agent 多轮对话与工具执行', () => {
     expect(budgets.budgets[0].amountCents).toBe(200000);
   });
 
+  it('停用类别不出现在系统提示词与 get_categories，历史统计仍可按其 id 查询', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/categories',
+      payload: { name: '停用测试类', kind: 'expense', color: '#123456' }
+    });
+    expect(created.statusCode).toBe(201);
+    const categoryId = created.json().id as number;
+
+    db.prepare(
+      `INSERT INTO transactions
+         (id, user_id, direction, direction_source, amount_cents, merchant, note, occurred_at, occurred_date,
+          time_source, chat_at, category_id, category_source, category_confidence, status, source_modality,
+          source_ref, anomaly_flag, idempotency_key, created_at, updated_at, entry_type, matched_transaction_id)
+       VALUES (?, ?, 'expense', 'explicit', 1234, '停用类别历史商户', '历史记录', '2026-10-15T12:00:00+08:00',
+               '2026-10-15', 'explicit', NULL, ?, 'rule', 0.9, 'confirmed', 'text', NULL, 0, ?, ?, ?, 'normal', NULL)`
+    ).run(
+      'tx_disabled_cat',
+      'u_001',
+      categoryId,
+      'key_tx_disabled_cat',
+      '2026-10-15T12:00:00+08:00',
+      '2026-10-15T12:00:00+08:00'
+    );
+
+    const disabled = await app.inject({
+      method: 'PATCH',
+      url: `/api/categories/${categoryId}`,
+      payload: { isActive: false }
+    });
+    expect(disabled.statusCode).toBe(200);
+    expect(disabled.json().isActive).toBe(false);
+
+    scenario = 'free';
+    roundCounter = 0;
+    recordedInputs.length = 0;
+    const chatRes = await app.inject({
+      method: 'POST',
+      url: '/api/assistant/chat',
+      payload: { messages: [{ role: 'user', content: '你好' }], sentAt: '2026-12-03T22:10:00+08:00' }
+    });
+    expect(chatRes.statusCode).toBe(200);
+    expect(recordedInputs[0]?.instructions).not.toContain('停用测试类');
+
+    const ctx = {
+      db,
+      userId: 'u_001',
+      sentAt: '2026-12-03T22:15:00+08:00',
+      captureExtractor: makeStubExtractor(),
+      collectedDrafts: []
+    };
+    const categories = JSON.parse(await executeAssistantTool('get_categories', '{}', ctx));
+    expect(categories.categories.some((item: { id: number }) => item.id === categoryId)).toBe(false);
+
+    const stats = JSON.parse(
+      await executeAssistantTool(
+        'query_stats',
+        JSON.stringify({ dimension: 'month', month: '2026-10', categoryIds: [categoryId] }),
+        ctx
+      )
+    );
+    expect(stats.summary).toMatchObject({ count: 1, expenseCents: 1234 });
+  });
+
   it('启用 APP_AUTH_TOKEN 时拦截未鉴权请求', async () => {
     const authedApp = buildApp({
       config: makeAppConfig('secret-token'),
