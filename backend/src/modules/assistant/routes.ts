@@ -93,6 +93,15 @@ export async function registerAssistantRoutes(
       });
     }
     const errCode = (error as { code?: unknown }).code;
+    if (errCode === 'FST_ERR_CTP_BODY_TOO_LARGE') {
+      return reply.status(413).send({
+        error: {
+          code: 'INVALID_ASSISTANT_INPUT',
+          message: '对话请求体过大。',
+          field: 'body'
+        }
+      });
+    }
     if (
       errCode === 'FST_ERR_CTP_INVALID_MEDIA_TYPE' ||
       errCode === 'FST_ERR_CTP_INVALID_JSON_BODY' ||

@@ -545,6 +545,26 @@ describe('POST /api/assistant/chat Agent 多轮对话与工具执行', () => {
     expect(badJsonRes.json().error.code).toBe('INVALID_ASSISTANT_INPUT');
     expect(badJsonRes.json().error.field).toBe('body');
 
+    const badMediaRes = await app.inject({
+      method: 'POST',
+      url: '/api/assistant/chat',
+      headers: { 'content-type': 'text/plain' },
+      payload: 'hello'
+    });
+    expect(badMediaRes.statusCode).toBe(422);
+    expect(badMediaRes.json().error.code).toBe('INVALID_ASSISTANT_INPUT');
+    expect(badMediaRes.json().error.field).toBe('body');
+
+    const oversizedRes = await app.inject({
+      method: 'POST',
+      url: '/api/assistant/chat',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({ messages: [{ role: 'user', content: 'a'.repeat(1_150_000) }] })
+    });
+    expect(oversizedRes.statusCode).toBe(413);
+    expect(oversizedRes.json().error.code).toBe('INVALID_ASSISTANT_INPUT');
+    expect(oversizedRes.json().error.field).toBe('body');
+
     const emptyModelApp = buildApp({
       config: makeAppConfig(),
       db,

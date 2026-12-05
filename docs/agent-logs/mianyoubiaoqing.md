@@ -386,3 +386,27 @@
   - `git diff --check` 无告警。
 - **人工审核**：待推送并提交 PR，已单列共享迁移与 M2 路由改动 `@Tarnishedtaffy`、`@Z_Wen`、`@ONFAIL` 复核（若与 PR #109 存在迁移编号 `005` 碰撞则按合并顺序协调）。
 - **遗留问题**：Issue `#112` 中其余 P0-2（前端登出/切号状态清理）与 P1/P2 事项待各模块负责人认领推进。
+
+### LOG-mianyoubiaoqing-20261205-02
+
+- **时间**：2026-12-05 12:08（+08:00）
+- **工具/模型**：Antigravity / Gemini
+- **模块 / 分支 / PR**：M3 / `fix/m3-assistant-413-mapping` / 待建（关联 [#112](https://github.com/Tarnishedtaffy/2026gdufai/issues/112)）
+- **任务**：修复全局审计 `#112` 中确认的高优问题——`POST /api/assistant/chat` 超大请求体（`FST_ERR_CTP_BODY_TOO_LARGE`）未映射而返回 `500 INTERNAL_ERROR`，并补充相应与非 JSON 媒体类型测试。
+- **关键提示词**：
+  - 修掉吧
+- **代理做了什么**：
+  - **413 错误映射（`backend/src/modules/assistant/routes.ts`）**：在 `registerAssistantRoutes` 的 `setErrorHandler` 中新增 `FST_ERR_CTP_BODY_TOO_LARGE` 分支，返回 `413` + `{ error: { code: 'INVALID_ASSISTANT_INPUT', message: '对话请求体过大。', field: 'body' } }`，防止落入 500 兜底。
+  - **测试补充（`backend/test/assistant/assistant-chat.test.ts`）**：新增 `text/plain` → `422 INVALID_ASSISTANT_INPUT` 与 >1 MiB 超大 JSON 请求体 → `413 INVALID_ASSISTANT_INPUT`（`field: 'body'`）两条回归用例。
+- **决策**：
+  - 复用既有契约错误码 `INVALID_ASSISTANT_INPUT` 搭配标准 HTTP `413` 状态码，与 `capture/routes.ts` 路由级 `FST_ERR_CTP_BODY_TOO_LARGE` 返回 `413` 的做法一致，无需变更契约或前端类型。
+- **验证**：
+  - `pnpm -r typecheck` 通过；
+  - `pnpm -r lint` 通过；
+  - `pnpm --filter @gduf/backend exec vitest run --maxWorkers=2`：41 文件 417 项通过（含 `assistant-chat.test.ts` 10 项）；
+  - `pnpm --filter frontend exec vitest run --maxWorkers=2`：32 文件 173 项通过；
+  - `VITE_USE_MOCK=false pnpm --filter frontend build`：189 modules 构建通过；
+  - `git diff --check` 无告警。
+- **人工审核**：待推送并发起 PR，已单列 `backend/src/modules/assistant/routes.ts` 改动并 `@yukacezar569-blip`、`@Tarnishedtaffy`、`@ONFAIL` 复核。
+- **遗留问题**：无。
+

@@ -380,7 +380,7 @@
 | `BUDGET_CONFLICT` | 409 | 迁移预算时目标类别同月已有预算，`details` 返回冲突双方预算 id |
 | `INVALID_UPLOAD` | 400 / 413 / 415 | M1 上传空文件或缺少 `file`（400）、超过大小/时长限制（413）、MIME 或文件魔数不匹配（415） |
 | `INVALID_CAPTURE_INPUT` | 422 | M1 抽取入参非法：`pendingFeedback` 未知/废弃码、`mode`/`modality`/`sentAt`/`sourceRef` 非法、文本超过 4000 字符 |
-| `INVALID_ASSISTANT_INPUT` | 422 | AI 助手对话请求体非法：`messages` 为空/超 20 条/末条非 `user`、`content` 超 1000 字符、`sentAt` 非法、非合法 JSON |
+| `INVALID_ASSISTANT_INPUT` | 422 / 413 | AI 助手对话请求体非法（422：`messages` 为空/超 20 条/末条非 `user`、`content` 超 1000 字符、`sentAt` 非法、非合法 JSON）或请求体超过 1 MiB（413，`field: "body"`） |
 | `CAPTURE_EMPTY_RECOGNITION` | 422 | 语音转写为空或小票模糊，未识别出任何记账信息 |
 | `AI_UPSTREAM_ERROR` | 502 / 503 | AI 服务未配置（503）、上游超时/HTTP 错误或模型输出多次校验失败（502） |
 | `UNAUTHORIZED` | 401 | 缺少/错误的鉴权头或会话失效 / 账号密码错误 |
@@ -726,7 +726,7 @@ POST /api/transactions/tx_xxx/void
 
 - `messages`：必填非空数组，最多 20 条；每条须为 `{ role: 'user' | 'assistant', content: string }`，其中 `content` `trim` 后非空且不超过 1000 字符；最后一条必须来自 `user`。不满足返回 `422 INVALID_ASSISTANT_INPUT`。
 - `sentAt`：可选 ISO-8601 时间字符串（带时区），缺省取服务端当前上海时间；格式非法返回 `422 INVALID_ASSISTANT_INPUT`（`field: "sentAt"`）。
-- 非 `application/json` 或非法/空 JSON 请求体返回 `422 INVALID_ASSISTANT_INPUT`（`field: "body"`）。
+- 非 `application/json` 或非法/空 JSON 请求体返回 `422 INVALID_ASSISTANT_INPUT`（`field: "body"`）；请求体超过 1 MiB 返回 `413 INVALID_ASSISTANT_INPUT`（`field: "body"`）。
 - 上游错误映射：未配置 LLM 密钥返回 `503 AI_UPSTREAM_ERROR`；上游非 2xx、超时、非合法 JSON 或空回复返回 `502 AI_UPSTREAM_ERROR`（客户端只返回脱敏后的通用提示，上游响应片段仅记入服务端 warn 日志）。
 - 离线演示模式（`VITE_USE_MOCK !== 'false'`）不请求本接口，保留前端 `query.ts` 本地规则查账兜底。
 
