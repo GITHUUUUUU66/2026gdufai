@@ -54,11 +54,12 @@ defineExpose({ focusInput: () => inputEl.value?.focus() });
     <div class="search-wrap">
       <input
         ref="inputEl" type="search" class="search-input" :value="query"
-        placeholder="搜索商户、分类或日期（按 / 聚焦，↑↓ 切换星标）"
+        placeholder="搜索商户或备注（按 / 聚焦，↑↓ 切换星标）"
         @compositionstart="composing = true" @compositionend="onCompEnd" @input="onInput" @keydown="onKeydown"
       />
       <span v-if="query.trim() || quickScope !== 'all' || selectedCatIds.length > 0" class="hits-meta">
-        命中 {{ matchedCount }} / {{ totalCount }} 笔
+        <template v-if="query.trim()">命中 {{ matchedCount }} 笔</template>
+        <template v-else>命中 {{ matchedCount }} / {{ totalCount }} 笔</template>
       </span>
     </div>
 

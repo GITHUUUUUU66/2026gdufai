@@ -103,6 +103,58 @@ async function queryTx(qs: string) {
   return { status: res.statusCode, body: res.json() };
 }
 
+describe('GET /api/transactions v1.14 categoryIds 多选筛选', () => {
+  it('按多个类别过滤并与 keyword 取交集，summary 按筛选集计算', async () => {
+    const multi = await queryTx('from=2026-11-01&to=2026-11-30&direction=expense&entryType=all&categoryIds=1,3');
+    expect(multi.status).toBe(200);
+    expect(multi.body.filter).toMatchObject({ categoryId: null, categoryIds: [1, 3] });
+    expect(multi.body.items.map((x: { id: string }) => x.id)).toEqual([
+      'tx_a', 'tx_b', 'tx_d', 'tx_special_pct', 'tx_special_slash', 'tx_case', 'tx_long_tail'
+    ]);
+    expect(multi.body.summary).toEqual({ count: 7, expenseCents: 15600, incomeCents: 0 });
+    expect(multi.body.meta.isEmpty).toBe(false);
+
+    const withKeyword = await queryTx(`categoryIds=1,3&keyword=${encodeURIComponent('奶茶')}`);
+    expect(withKeyword.body.items.map((x: { id: string }) => x.id)).toEqual(['tx_a', 'tx_d']);
+    expect(withKeyword.body.summary).toEqual({ count: 2, expenseCents: 3300, incomeCents: 0 });
+  });
+
+  it('重复 id 去重；与 categoryId 互斥；非法项返回 422 且 field 为 categoryIds', async () => {
+    const deduped = await queryTx('categoryIds=1,1,3');
+    expect(deduped.status).toBe(200);
+    expect(deduped.body.filter.categoryIds).toEqual([1, 3]);
+
+    const empty = await queryTx('categoryIds=');
+    expect(empty.status).toBe(200);
+    expect(empty.body.filter.categoryIds).toBeNull();
+
+    const conflict = await queryTx('categoryId=1&categoryIds=2,3');
+    expect(conflict.status).toBe(422);
+    expect(conflict.body).toMatchObject({ error: { code: 'INVALID_QUERY_PARAM', field: 'categoryIds' } });
+
+    const invalid = await queryTx('categoryIds=1,abc');
+    expect(invalid.status).toBe(422);
+    expect(invalid.body).toMatchObject({ error: { code: 'INVALID_QUERY_PARAM', field: 'categoryIds' } });
+  });
+
+  it('去重后最多 50 个 id：50 个通过，51 个返回 422 且 field 为 categoryIds', async () => {
+    const ids50 = Array.from({ length: 50 }, (_, index) => index + 1);
+    const ok50 = await queryTx(`categoryIds=${ids50.join(',')}`);
+    expect(ok50.status).toBe(200);
+    expect(ok50.body.filter.categoryIds).toEqual(ids50);
+
+    const dedupeThenCap = await queryTx(`categoryIds=${[...ids50, 50].join(',')}`);
+    expect(dedupeThenCap.status).toBe(200);
+    expect(dedupeThenCap.body.filter.categoryIds).toEqual(ids50);
+
+    const ids51 = Array.from({ length: 51 }, (_, index) => index + 1);
+    const err51 = await queryTx(`categoryIds=${ids51.join(',')}`);
+    expect(err51.status).toBe(422);
+    expect(err51.body).toMatchObject({ error: { code: 'INVALID_QUERY_PARAM', field: 'categoryIds' } });
+    expect(err51.body.error.message).toContain('50');
+  });
+});
+
 describe('GET /api/transactions #96 v1.10 keyword 与 rawText', () => {
   it('覆盖 4 笔核心样例：按商户/完整备注过滤，不重复计数且排除收入/作废/跨用户', async () => {
     const res = await queryTx('from=2026-11-01&to=2026-11-30&direction=expense&entryType=all&keyword=%E5%A5%B6%E8%8C%B6');

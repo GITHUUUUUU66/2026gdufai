@@ -38,7 +38,7 @@ export function createAssistantService(deps: AssistantServiceDeps): AssistantSer
   return {
     async chat(request: AssistantChatRequest): Promise<AssistantChatResult> {
       const today = toShanghaiDate(request.sentAt);
-      const categories = listCategoryItems(deps.db);
+      const categories = listCategoryItems(deps.db).filter((category) => category.isActive);
       const instructions = buildAssistantInstructions({
         today,
         sentAt: request.sentAt,

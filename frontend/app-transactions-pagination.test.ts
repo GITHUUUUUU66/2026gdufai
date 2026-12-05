@@ -124,3 +124,62 @@ it('筛选面板默认折叠并展示当前摘要与已加载笔数，空状态�
     mounted.unmount();
   }
 });
+
+it('多选类别与关键词均透传服务端筛选参数', async () => {
+  list.mockResolvedValue(page('筛选结果'));
+  const mounted = mountUi(TransactionsView, {});
+  try {
+    await settle();
+    const pills = allNodes(mounted.root).filter(
+      node => node.kind === 'button' && String(node.props.class).includes('legend-pill')
+    );
+    expect(pills.length).toBeGreaterThan(1);
+
+    await dispatch(pills[0]!, 'click');
+    await settle();
+    const nextPill = allNodes(mounted.root).find(
+      node => node.kind === 'button'
+        && String(node.props.class).includes('legend-pill')
+        && !String(node.props.class).includes('is-active')
+    )!;
+    await dispatch(nextPill, 'click');
+    await settle();
+    const multiQuery = list.mock.calls.at(-1)?.[0];
+    expect(multiQuery).toMatchObject({ cursor: null, categoryId: null, categoryIds: expect.any(Array) });
+    expect(multiQuery?.categoryIds).toHaveLength(2);
+
+    const search = allNodes(mounted.root).find(node => node.kind === 'input' && node.props.type === 'search')!;
+    await dispatch(search, 'input', '奶茶');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await settle();
+    expect(list.mock.calls.at(-1)?.[0]).toMatchObject({
+      keyword: '奶茶',
+      categoryIds: multiQuery?.categoryIds
+    });
+  } finally {
+    mounted.unmount();
+  }
+});
+
+it('关键词命中数使用服务端 summary.count，而非当前页条数', async () => {
+  const items = Array.from({ length: 10 }, (_, index) => ({
+    ...base.items[0]!, id: `tx_page_${index}`, merchant: `关键词商户${index}`
+  }));
+  list.mockResolvedValue({
+    ...base, items,
+    summary: { count: 33, expenseCents: 0, incomeCents: 0 },
+    page: { limit: 10, hasMore: true, nextCursor: 'next-cursor' }
+  });
+  const mounted = mountUi(TransactionsView, {});
+  try {
+    await settle();
+    const search = allNodes(mounted.root).find(node => node.kind === 'input' && node.props.type === 'search')!;
+    await dispatch(search, 'input', '关键词');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await settle();
+    expect(visibleText(mounted.root)).toContain('命中 33 笔');
+    expect(visibleText(mounted.root)).not.toContain('命中 10 笔');
+  } finally {
+    mounted.unmount();
+  }
+});
