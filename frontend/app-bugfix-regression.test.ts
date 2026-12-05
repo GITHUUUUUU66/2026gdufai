@@ -112,9 +112,13 @@ it('Bug 3 & 4 & 5：左侧导航、右下角 AI 悬浮窗保留、StatsView 跳�
   const mounted = await mountApp('/stats');
   try {
     expect(allNodes(mounted.root).some(n => n.kind === 'aside' && String(n.props.class).includes('side-nav-bar'))).toBe(true);
-    expect(allNodes(mounted.root).some(n => n.kind === 'button' && visibleText(n).includes('AI 对话'))).toBe(true);
+    expect(allNodes(mounted.root).some(n => n.kind === 'button' && visibleText(n).includes('AI 对话'))).toBe(false);
     expect(visibleText(mounted.root)).not.toContain('问问其喵');
     expect(visibleText(mounted.root)).toContain('前往首页 AI 对话');
+
+    await mounted.router.push('/budget');
+    await nextTick();
+    expect(allNodes(mounted.root).some(n => n.kind === 'button' && visibleText(n).includes('AI 对话'))).toBe(true);
   } finally {
     mounted.unmount();
   }

@@ -1126,3 +1126,19 @@
 - **验证**：`pnpm --filter frontend exec vitest run app-audit-r3-fixes.test.ts`：1 文件 / 8 用例通过
 - **人工审核**：已请求 PR #150 作者 `mianyoubiaoqing` 复核并合并；reviewer 不自行合并
 - **遗留问题**：无
+
+### LOG-Tarnishedtaffy-20261206-34
+
+- **时间**：2026-12-06 01:50（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：frontend / `fix/mobile-review-153` / PR [#154](https://github.com/Tarnishedtaffy/2026gdufai/pull/154)（reviewer 追加修复提交）
+- **任务**：按审查结论修复 #154 的两项 minor：跨过 767px 后 `mobileOpen` 残留导致折叠按钮首次点击无反馈；`/stats/` 尾斜杠仍显示全局 AI 悬浮球
+- **代理做了什么**：
+  - `ChatSidebar.vue`：用 `matchMedia('(max-width: 767px)')` 维护 `isMobileLayout`，以 `mobileOpen && isMobileLayout` 决定遮罩、`is-mobile-open` 与按钮语义；跨到桌面断点时 emit `closeMobile`
+  - `App.vue`：`hideFloatWindow` 改用 `isHome` 与路由名 `stats`，不再精确匹配 `/stats`
+  - `app-mobile-153.test.ts`：补 `/stats/` 不出现悬浮球、跨断点关闭抽屉并恢复桌面折叠两项断言
+- **决策**：在组件内按真实断点判断，避免只依赖父组件状态；在缺少 `matchMedia` 或部分 mock 的环境保留旧行为
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint` 通过；`pnpm -r test` backend 45 文件 / 460 项、frontend 38 文件 / 212 项全部通过
+- **人工审核**：按仓库所有者指示，CI 通过后合并 #154
+- **遗留问题**：真机 384×693 / 360×800 复测仍需合入后完成
+

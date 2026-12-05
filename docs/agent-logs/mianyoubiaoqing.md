@@ -527,3 +527,27 @@
   - `VITE_USE_MOCK=false pnpm --filter frontend build`：192 modules 构建通过。
 - **人工审核**：待推送并创建 PR，已单列共享契约文件并 `@Tarnishedtaffy`、`@ONFAIL` 复核。
 - **遗留问题**：无（`#79` 团队级手机真机/答辩收口里程碑待团队确认）。
+
+### LOG-mianyoubiaoqing-20261206-01
+
+- **时间**：2026-12-06 00:25（+08:00）
+- **工具/模型**：Antigravity / Gemini
+- **模块 / 分支 / PR**：前端移动端适配 / `fix/mobile-review-153` / 待建（`Closes #153`）
+- **任务**：修复 `@Tarnishedtaffy` 真机复审（384×693）提出的 Issue `#153` 全部 5 项移动端问题（2 项 P2 + 3 项 P3）并补齐回归测试。
+- **代理做了什么**：
+  - **P2-1（统计页遮挡）**：`frontend/src/App.vue` 的 `hideFloatWindow` 在 `/stats` 一并隐藏全局 AI 悬浮球（统计页自带 `QueryPanel` 与「前往首页 AI 对话」入口），彻底消除右下角按钮重叠；
+  - **P2-2（占位文案换行截断）**：`frontend/src/components/chat/ChatComposer.vue` 默认 `placeholder` 改为「给其喵发消息…」并对 `::placeholder` 增加单行省略，同时缩短 `AssistantFloatWindow.vue` 悬浮窗占位文案；
+  - **P3-1（移动端折叠按钮无反馈）**：`frontend/src/components/chat/ChatSidebar.vue` 新增 `onCollapseClick()`，在 `mobileOpen` 为 `true` 时点击触发 `closeMobile` 并切换为「关闭侧边栏」标签；
+  - **P3-2（移动端 44×44 触控热区）**：在 `767px` 以下断点将 `ChatComposer`（`.icon-btn` / `.send-circle` / `textarea`）、`AssistantFloatWindow`（`.win-btn` / `.win-seg` / `.win-chip`）、`ChatSidebar`（`.side-icon-btn`）与 `HomeView`（`.top-btn`）统一提升至 `var(--size-touch)`（44px），并严格遵守 `<= 185` / `<= 200` 行源码门禁；
+  - **P3-3（favicon 404）**：`frontend/index.html` 补充内联 SVG `data:image/svg+xml` 图标，消除 `/favicon.ico` 404 请求；
+  - **回归测试**：新增 `frontend/app-mobile-153.test.ts`（4 项用例）覆盖 5 项修复；并同步更新 `frontend/app-bugfix-regression.test.ts` 验证 `/stats` 隐藏悬浮球且二级页 `/budget` 保留「AI 对话」悬浮按钮。
+- **决策**：
+  - 按 `#153` 首选低风险方案在 `/stats` 隐藏重复悬浮球；使用内联 `data:image/svg+xml` favicon 以免引入额外静态资源与 CSP/缓存复杂度。
+- **验证**：
+  - `git diff --check` 无空白或格式告警；
+  - `pnpm -r typecheck`、`pnpm -r lint` 均通过；
+  - `pnpm --filter @gduf/backend exec vitest run --maxWorkers=2`：45 文件 / 460 项通过；
+  - `pnpm --filter frontend exec vitest run --maxWorkers=2`：38 文件 / 211 项通过（含 `app-assistant-window.test.ts` `<= 185` 行门禁、`bugtest.test.ts` `<= 200` 行门禁与 `app-mobile-153.test.ts` 新增 4 项）；
+  - `VITE_USE_MOCK=false pnpm --filter frontend build`：192 modules 生产构建通过，且 `dist/index.html` 已包含内联 `rel="icon"`。
+- **人工审核**：待推送并创建 PR（关联 `Closes #153`），已单列前端共享/框架组件文件并 `@Tarnishedtaffy`、`@ONFAIL` 复核。
+- **遗留问题**：合入后需按 `#153` 要求在局域网手机端做一次复测确认。

@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useAuthSession } from '../../composables/useAuthSession';
 import type { ChatThread } from '../../composables/useChatSessions';
 
-defineProps<{
+const props = defineProps<{
   collapsed: boolean;
   mobileOpen: boolean;
   motionPaused: boolean;
@@ -19,6 +20,25 @@ const emit = defineEmits<{
   toggleMotion: [];
 }>();
 
+const mobileQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia('(max-width: 767px)')
+  : null;
+const isMobileLayout = ref(mobileQuery ? mobileQuery.matches : true);
+const mobileDrawerOpen = computed(() => props.mobileOpen && isMobileLayout.value);
+
+function syncMobileLayout(event: MediaQueryListEvent): void {
+  isMobileLayout.value = event.matches;
+  if (!event.matches && props.mobileOpen) emit('closeMobile');
+}
+
+onMounted(() => { mobileQuery?.addEventListener?.('change', syncMobileLayout); });
+onBeforeUnmount(() => { mobileQuery?.removeEventListener?.('change', syncMobileLayout); });
+
+function onCollapseClick(): void {
+  if (mobileDrawerOpen.value) { emit('closeMobile'); return; }
+  emit('toggleCollapse');
+}
+
 const auth = useAuthSession();
 const featureLinks = [
   { path: '/capture', label: '智能记账' },
@@ -29,14 +49,14 @@ const featureLinks = [
 </script>
 
 <template>
-  <div v-if="mobileOpen" class="mobile-mask" aria-hidden="true" @click="emit('closeMobile')"></div>
-  <aside class="chat-sidebar" :class="{ 'is-collapsed': collapsed, 'is-mobile-open': mobileOpen }" aria-label="工作台侧边栏">
+  <div v-if="mobileDrawerOpen" class="mobile-mask" aria-hidden="true" @click="emit('closeMobile')"></div>
+  <aside class="chat-sidebar" :class="{ 'is-collapsed': collapsed, 'is-mobile-open': mobileDrawerOpen }" aria-label="工作台侧边栏">
     <div class="side-top">
       <RouterLink to="/" class="brand-link" aria-current="page">
         <span class="brand-star" aria-hidden="true">✦</span>
         <span class="brand-name">其喵理财助手</span>
       </RouterLink>
-      <button type="button" class="side-icon-btn" title="折叠侧边栏" aria-label="折叠侧边栏" @click="emit('toggleCollapse')">
+      <button type="button" class="side-icon-btn" :title="mobileDrawerOpen ? '关闭侧边栏' : '折叠侧边栏'" :aria-label="mobileDrawerOpen ? '关闭侧边栏' : '折叠侧边栏'" @click="onCollapseClick">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" />
         </svg>
@@ -112,5 +132,6 @@ const featureLinks = [
   .mobile-mask { display: block; position: fixed; inset: 0; background: rgba(3, 2, 8, 0.6); z-index: 38; }
   .chat-sidebar, .chat-sidebar.is-collapsed { display: none; position: fixed; left: 0; top: 0; bottom: 0; z-index: 40; width: min(82vw, 18rem); }
   .chat-sidebar.is-mobile-open { display: flex; }
+  .side-icon-btn { width: var(--size-touch); height: var(--size-touch); }
 }
 </style>

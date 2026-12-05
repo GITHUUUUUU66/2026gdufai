@@ -106,5 +106,5 @@ const onSendAttachment = (file: File, caption: string) => { void chat.sendAttach
 .thread-wrap { flex: 1; min-height: 0; width: min(100%, 48rem); margin: 0 auto; padding: 0 var(--space-4); display: flex; flex-direction: column; }
 .composer-dock { flex-shrink: 0; position: sticky; bottom: 0; padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, transparent, rgba(5, 3, 10, 0.72) 45%); }
 .mobile-only { display: none; }
-@media (max-width: 767px) { .mobile-only { display: inline-grid; place-items: center; } .desktop-only { display: none; } .stage-top { padding: var(--space-2) var(--space-3); } .thread-wrap, .composer-dock { padding-left: var(--space-3); padding-right: var(--space-3); } }
+@media (max-width: 767px) { .mobile-only { display: inline-grid; place-items: center; } .desktop-only { display: none; } .top-btn { min-height: var(--size-touch); min-width: var(--size-touch); } .stage-top { padding: var(--space-2) var(--space-3); } .thread-wrap, .composer-dock { padding-left: var(--space-3); padding-right: var(--space-3); } }
 </style>

@@ -95,7 +95,7 @@ onBeforeUnmount(() => {
       input-id="assistant-float-input"
       :busy="chat.busy.value"
       compact
-      :placeholder="chat.isMock ? '问问账本，或说“午饭 20 元”' : chat.mode.value === 'capture' ? '例如：午饭麻辣烫 24.5 元' : '提问账单、预算或传小票'"
+      :placeholder="chat.isMock ? '问账单或记一笔…' : chat.mode.value === 'capture' ? '如：午饭 24.5 元' : '提问或传小票…'"
       @submit="onSend()"
       @submit-attachment="onSendAttachment"
       @abort="chat.abort()"
@@ -123,6 +123,8 @@ onBeforeUnmount(() => {
 @media (max-width: 767px) {
   .float-trigger { right: var(--space-3); bottom: calc(var(--size-bottom-nav) + env(safe-area-inset-bottom, 0px) + var(--space-3)); }
   .float-window, .float-window.is-expanded { left: var(--space-2); right: var(--space-2); width: auto; bottom: calc(var(--size-bottom-nav) + env(safe-area-inset-bottom, 0px) + var(--space-2)); height: min(30rem, calc(100dvh - var(--size-bottom-nav) - env(safe-area-inset-bottom, 0px) - 4.5rem)); }
+  .win-btn, .win-seg, .win-chip { min-height: var(--size-touch); }
+  .win-btn { min-width: var(--size-touch); justify-content: center; padding: 0 12px; }
 }
 @media (max-height: 460px) { .float-window, .float-window.is-expanded { top: var(--space-2); bottom: var(--space-2); height: auto; max-height: calc(100dvh - 16px); } }
 </style>

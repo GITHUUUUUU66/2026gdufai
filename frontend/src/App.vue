@@ -38,7 +38,7 @@ const route = useRoute();
 const router = useRouter();
 const activePath = computed(() => route.path);
 const isHome = computed(() => route.path === '/');
-const hideFloatWindow = computed(() => route.path === '/');
+const hideFloatWindow = computed(() => isHome.value || route.name === 'stats');
 const keepAuthMounted = computed(() => !auth.isMock.value && route.meta.requiresApi !== false);
 
 watch(() => auth.accountIdentity.value, (next, prev) => {

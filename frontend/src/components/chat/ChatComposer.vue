@@ -11,7 +11,7 @@ const props = withDefaults(defineProps<{
   compact?: boolean;
 }>(), {
   inputId: 'assistant-input',
-  placeholder: '给其喵发消息：查账、看预算，或输入“中午吃饭花了 20 块”',
+  placeholder: '给其喵发消息…',
   compact: false,
 });
 
@@ -165,11 +165,16 @@ function onKeydown(ev: KeyboardEvent): void {
 .attach-error { margin: 0; font-size: var(--text-xs); color: var(--color-danger); }
 .composer-row { display: flex; align-items: flex-end; gap: 8px; }
 textarea { flex: 1; min-width: 0; min-height: 36px; max-height: 132px; padding: 7px 4px; border: 0; background: transparent; color: var(--cosmos-lunar); font: inherit; font-size: var(--text-sm); line-height: 1.5; resize: none; outline: none; }
-textarea::placeholder { color: var(--cosmos-slate); }
+textarea::placeholder { color: var(--cosmos-slate); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .icon-btn { flex-shrink: 0; width: 36px; height: 36px; border-radius: 50%; border: var(--border-width) solid transparent; background: rgba(255, 255, 255, 0.05); color: var(--cosmos-slate); display: grid; place-items: center; cursor: pointer; }
 .icon-btn:hover, .icon-btn.is-active { color: var(--cosmos-lunar); border-color: rgba(165, 180, 252, 0.35); background: rgba(165, 180, 252, 0.14); }
 .send-circle { flex-shrink: 0; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--cta-night); color: var(--cosmos-mid); display: grid; place-items: center; cursor: pointer; }
 .icon-btn svg, .send-circle svg { pointer-events: none; }
 .send-circle.is-stop { background: rgba(243, 163, 163, 0.22); color: var(--color-danger); border: var(--border-width) solid rgba(243, 163, 163, 0.45); }
 .send-circle:disabled, .icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+@media (max-width: 767px) {
+  .composer-row { gap: 6px; }
+  .icon-btn, .send-circle { width: var(--size-touch); height: var(--size-touch); }
+  textarea { min-height: var(--size-touch); padding: 11px 4px; }
+}
 </style>
