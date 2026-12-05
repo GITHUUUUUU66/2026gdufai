@@ -157,6 +157,9 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
         if (item.transactionId !== null) {
           transactionIds.add(item.transactionId);
         }
+        if (item.matchedTransactionId !== null) {
+          transactionIds.add(item.matchedTransactionId);
+        }
         if (item.interestTransactionId !== null) {
           transactionIds.add(item.interestTransactionId);
         }

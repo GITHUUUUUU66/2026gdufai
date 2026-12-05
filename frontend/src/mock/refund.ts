@@ -54,7 +54,7 @@ function persistNeutralRefund(
     sourceModality: record.modality,
     sourceRef: record.sourceRef,
     status: 'confirmed',
-    anomalyFlag: null,
+    anomalyFlag: false,
     entryType: 'refund',
     settledAt: null,
     matchedTransactionId,
@@ -141,7 +141,7 @@ export function evaluateRefund(record: ImportRecord, amount: number, occurredAt:
       sourceModality: record.modality,
       sourceRef: record.sourceRef,
       status: 'confirmed',
-      anomalyFlag: null,
+      anomalyFlag: false,
       entryType: 'normal',
       matchedTransactionId: original.id,
     });

@@ -45,7 +45,7 @@ const activeThresholds = computed(() => [...new Set([earlyCheck.value, fullCheck
   .filter(check => check.valid && check.value !== null && check.value > 0).map(check => check.value as number))].sort((a, b) => a - b));
 const thresholdError = computed(() => earlyCheck.value.error ?? fullCheck.value.error
   ?? extraChecks.value.find(check => check.error)?.error
-  ?? (activeThresholds.value.length > 5 ? '提醒阈值去重后最多 5 个' : null));
+  ?? (activeThresholds.value.length > 5 ? '告警阈值去重后最多 5 个' : null));
 const hasZeroHint = computed(() => (earlyEnabled.value && earlyCheck.value.value === 0)
   || (fullEnabled.value && fullCheck.value.value === 0) || extraChecks.value.some(check => check.value === 0));
 const canSubmit = computed(() => {
@@ -144,20 +144,20 @@ watch(() => props.categories, () => {
       <div class="threshold-row">
         <label class="switch-label">
           <input id="budget-early-toggle" v-model="earlyEnabled" type="checkbox" role="switch" />
-          <span>提前提醒阈值</span>
+          <span>提前告警阈值</span>
         </label>
         <div class="pct-input-wrap">
-          <input id="budget-early-threshold" v-model="earlyInput" type="number" min="0" max="200" step="1" :disabled="!earlyEnabled" aria-label="提前提醒阈值百分比" />
+          <input id="budget-early-threshold" v-model="earlyInput" type="number" min="0" max="200" step="1" :disabled="!earlyEnabled" aria-label="提前告警阈值百分比" />
           <span>%</span>
         </div>
       </div>
       <div class="threshold-row">
         <label class="switch-label">
           <input id="budget-full-toggle" v-model="fullEnabled" type="checkbox" role="switch" />
-          <span>用完提醒阈值</span>
+          <span>用完告警阈值</span>
         </label>
         <div class="pct-input-wrap">
-          <input id="budget-full-threshold" v-model="fullInput" type="number" min="0" max="200" step="1" :disabled="!fullEnabled" aria-label="用完提醒阈值百分比" />
+          <input id="budget-full-threshold" v-model="fullInput" type="number" min="0" max="200" step="1" :disabled="!fullEnabled" aria-label="用完告警阈值百分比" />
           <span>%</span>
         </div>
       </div>

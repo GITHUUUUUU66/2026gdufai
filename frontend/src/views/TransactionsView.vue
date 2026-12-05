@@ -12,6 +12,7 @@ import TransactionEditDialog from '../components/transactions/TransactionEditDia
 import TransactionsGalaxyStage from '../components/transactions/TransactionsGalaxyStage.vue';
 import TransactionsQueryToolbar, { type QuickScope } from '../components/transactions/TransactionsQueryToolbar.vue';
 import type { TransactionItem } from '../types/contract';
+import { formatTransactionAnomalyReason } from '../components/transactions/tx-anomaly';
 import { buildCategorySegments, ENTRY_LABELS, filterAndSortTransactions, isSlashFocusEvent, nextSortMode, scrollTxCard, SOURCE_LABELS, stepTxId, useTransactionsList, type SortMode, type TimeFilterState } from '../components/transactions/tx-query-helpers';
 
 const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
@@ -67,7 +68,7 @@ function clearSearch(): void {
 }
 const onKeySlash = (e: KeyboardEvent) => { if (isSlashFocusEvent(e)) { e.preventDefault(); toolbarRef.value?.focusInput(); } };
 
-watch(getAccessToken, () => { void loadCategories(); void fetchList(true); });
+watch(getAccessToken, () => { void loadCategories(true); void fetchList(true); });
 onMounted(() => {
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') galaxyPaused.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('keydown', onKeySlash);
@@ -105,14 +106,14 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
     <div v-else-if="error && items.length === 0" class="alert-error" role="alert">
       <span>{{ error }}</span><button type="button" class="btn" @click="fetchList(true)">重试</button>
     </div>
-    <EmptyState v-else-if="items.length === 0 && !keyword.trim() && selectedCategoryIds.length === 0 && timeFilter.mode === 'all'" title="暂无账单明细" hint="前往智能记账录入第一笔收支吧">
+    <EmptyState v-else-if="items.length === 0 && !keyword.trim() && selectedCategoryIds.length === 0 && selectedEntryType === 'all' && timeFilter.mode === 'all'" title="暂无账单明细" hint="前往智能记账录入第一笔收支吧">
       <template #action><a href="/capture" class="btn-primary" @click.prevent="router?.push('/capture')">去智能记账</a></template>
     </EmptyState>
     <div v-else class="workspace">
       <div class="list-pane">
         <TransactionsQueryToolbar
           ref="toolbarRef" :query="keyword" :quick-scope="quickScope" :sort-mode="sortMode"
-          :total-count="items.length" :matched-count="keyword.trim() ? summary.count : visibleItems.length" :segments="categorySegments" :selected-cat-ids="selectedCategoryIds" :time-filter="timeFilter"
+          :total-count="items.length" :matched-count="(keyword.trim() && quickScope === 'all' && selectedEntryType !== 'refund' && selectedEntryType !== 'repayment' && summary.count >= visibleItems.length) ? summary.count : visibleItems.length" :segments="categorySegments" :selected-cat-ids="selectedCategoryIds" :time-filter="timeFilter"
           @update:query="keyword = $event" @update:quick-scope="quickScope = $event" @update:time-filter="updateTimeFilter"
           @toggle-sort="sortMode = nextSortMode(sortMode)" @toggle-category="toggleCategory" @clear-categories="clearCategories"
           @step="stepActive" @confirm-active="confirmActiveRow"
@@ -129,6 +130,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
               <span class="tx-main">
                 <span class="cat-pill" :style="{ '--cat-color': tx.category?.color ?? 'var(--color-cat-fallback)' }">{{ tx.category?.name ?? '未分类' }}</span>
                 <span v-if="tx.entryType && tx.entryType !== 'normal'" class="neutral-badge">不计收支{{ tx.settledAt ? ' · 已结清' : '' }}</span>
+                <span v-if="tx.anomalyFlag" class="anomaly-badge">单笔异常</span>
                 <strong>{{ formatMerchantDisplay(tx).label }}</strong>
                 <span v-if="formatMerchantDisplay(tx).isDefaulted" class="defaulted-tag">未填商户</span>
               </span>
@@ -144,6 +146,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
               <div><dt>录入方式</dt><dd>{{ SOURCE_LABELS[tx.sourceModality] ?? '—' }}</dd></div>
               <div><dt>发生时间</dt><dd>{{ fmtDateTime(tx.occurredAt) }}</dd></div>
               <div v-if="tx.settledAt"><dt>结清时间</dt><dd>{{ fmtDateTime(tx.settledAt) }}</dd></div>
+              <div v-if="formatTransactionAnomalyReason(tx)" class="anomaly-row"><dt>异常原因</dt><dd>{{ formatTransactionAnomalyReason(tx) }}</dd></div>
             </dl>
             <TransactionReceipt v-if="openReceipts.has(tx.id)" :transaction-id="tx.id" :has-receipt="Boolean(tx.sourceRef)" />
           </details>
@@ -175,24 +178,19 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
 .workspace { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 .galaxy-pane { position: sticky; top: var(--space-4); min-width: 0; }
 .list { display: flex; flex-direction: column; gap: var(--space-2); }
-.tx-card { background: var(--cosmos-glass-fill); border: var(--border-width) solid var(--color-border); border-left: 3px solid transparent; border-radius: var(--radius-md); transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease; }
-.tx-card.is-hovered, .tx-card.is-active { background: var(--color-primary-soft); border-left-color: var(--cosmos-ice); border-color: rgba(199, 231, 255, 0.28); }
-.tx-summary { min-height: var(--size-touch); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-3); border-radius: inherit; list-style: none; cursor: pointer; }
-.tx-summary::-webkit-details-marker { display: none; }
-.tx-main, .tx-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
-.tx-meta { margin-left: auto; }
+.tx-card { background: var(--cosmos-glass-fill); border: var(--border-width) solid var(--color-border); border-left: 3px solid transparent; border-radius: var(--radius-md); transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease; } .tx-card.is-hovered, .tx-card.is-active { background: var(--color-primary-soft); border-left-color: var(--cosmos-ice); border-color: rgba(199, 231, 255, 0.28); }
+.tx-summary { min-height: var(--size-touch); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-3); border-radius: inherit; list-style: none; cursor: pointer; } .tx-summary::-webkit-details-marker { display: none; }
+.tx-main, .tx-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; } .tx-meta { margin-left: auto; }
 .tx-main strong, .tx-details dd { overflow-wrap: anywhere; }
 .defaulted-tag { padding: 1px 6px; border-radius: var(--radius-pill); border: var(--border-width) dashed var(--color-border); font-size: 11px; color: var(--color-text-muted); }
-.edit-mini { min-height: 28px; padding: 2px 8px; border-radius: var(--radius-pill); border: var(--border-width) solid rgba(165, 180, 252, 0.35); background: rgba(165, 180, 252, 0.14); color: var(--cosmos-lunar); font: inherit; font-size: 11px; cursor: pointer; }
-.edit-mini:disabled { opacity: 0.4; cursor: not-allowed; }
-.chevron { border: solid currentColor; border-width: 0 1px 1px 0; width: 0.5em; height: 0.5em; transform: rotate(45deg); transition: transform var(--motion-fast) ease; }
-.tx-card[open] .chevron { transform: rotate(225deg); }
+.edit-mini { min-height: 28px; padding: 2px 8px; border-radius: var(--radius-pill); border: var(--border-width) solid rgba(165, 180, 252, 0.35); background: rgba(165, 180, 252, 0.14); color: var(--cosmos-lunar); font: inherit; font-size: 11px; cursor: pointer; } .edit-mini:disabled { opacity: 0.4; cursor: not-allowed; }
+.chevron { border: solid currentColor; border-width: 0 1px 1px 0; width: 0.5em; height: 0.5em; transform: rotate(45deg); transition: transform var(--motion-fast) ease; } .tx-card[open] .chevron { transform: rotate(225deg); }
 .tx-details { margin: 0; padding: var(--space-3); border-top: var(--border-width) solid var(--color-border); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--space-3); }
 .tx-details dd { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
 .cat-pill { padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); font-size: var(--text-xs); background-color: var(--cat-color, var(--color-cat-fallback)); color: var(--color-primary-contrast); font-weight: 600; }
-.neutral-badge { padding: var(--space-1) var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-pill); font-size: var(--text-xs); color: var(--color-text-muted); white-space: nowrap; }
+.neutral-badge, .anomaly-badge { padding: var(--space-1) var(--space-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-pill); font-size: var(--text-xs); color: var(--color-text-muted); white-space: nowrap; }
+.anomaly-badge { color: var(--color-danger); border-color: rgba(243, 163, 163, 0.45); background: var(--color-danger-bg); font-weight: 600; } .anomaly-row { grid-column: 1 / -1; } .anomaly-row dd { color: var(--color-danger); }
 .btn-primary { display: inline-flex; align-items: center; justify-content: center; min-height: var(--size-touch); padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); background: var(--color-primary); color: var(--color-primary-contrast); text-decoration: none; font-size: var(--text-sm); font-weight: 600; }
-.empty-search, .alert-error { padding: var(--space-3); border-radius: var(--radius-md); background: var(--cosmos-glass-fill); border: var(--border-width) solid var(--color-border); color: var(--cosmos-slate); display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
-.alert-error { background: var(--color-danger-bg); color: var(--color-danger); }
+.empty-search, .alert-error { padding: var(--space-3); border-radius: var(--radius-md); background: var(--cosmos-glass-fill); border: var(--border-width) solid var(--color-border); color: var(--cosmos-slate); display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); } .alert-error { background: var(--color-danger-bg); color: var(--color-danger); }
 @media (max-width: 899px) { .workspace { grid-template-columns: 1fr; } .galaxy-pane { position: static; order: -1; } }
 </style>

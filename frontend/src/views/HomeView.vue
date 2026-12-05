@@ -89,8 +89,8 @@ const onSendAttachment = (file: File, caption: string) => { void chat.sendAttach
 <style scoped>
 .gpt-home { position: relative; height: 100dvh; overflow: hidden; display: flex; width: 100%; }
 .chat-stage { position: relative; z-index: 1; flex: 1; min-width: 0; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
-.stage-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
-.stage-left, .stage-right { display: flex; align-items: center; gap: 8px; }
+.stage-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
+.stage-left, .stage-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .model-pill { padding: 6px 12px; border-radius: var(--radius-pill); background: rgba(13, 10, 28, 0.56); border: var(--border-width) solid rgba(244, 242, 255, 0.12); color: var(--cosmos-lunar); font-size: var(--text-xs); font-weight: 600; backdrop-filter: blur(12px); }
 .top-btn { min-height: 36px; padding: 6px 12px; border-radius: var(--radius-pill); border: var(--border-width) solid rgba(244, 242, 255, 0.16); background: rgba(13, 10, 28, 0.68); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); cursor: pointer; }
 .mode-switch { display: inline-flex; padding: 2px; border-radius: var(--radius-pill); background: rgba(13, 10, 28, 0.68); border: var(--border-width) solid var(--color-border); }

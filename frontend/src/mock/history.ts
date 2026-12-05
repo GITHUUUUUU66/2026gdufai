@@ -27,7 +27,7 @@ function historic(
     sourceModality: 'text',
     sourceRef: null,
     status: 'confirmed',
-    anomalyFlag: null,
+    anomalyFlag: false,
   };
 }
 

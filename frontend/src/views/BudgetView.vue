@@ -141,7 +141,7 @@ onMounted(() => { void loadCategories(); void loadBudgets(); });
           <div class="progress-fill" :class="`fill-${b.level}`" :style="{ width: `${usagePercent(b)}%` }"></div>
         </div>
         <div class="card-foot">
-          <span class="thresholds">提醒阈值：{{ b.alertThresholds.length > 0 ? b.alertThresholds.map(value => `${value}%`).join(' / ') : '已关闭' }}</span>
+          <span class="thresholds">告警阈值：{{ b.alertThresholds.length > 0 ? b.alertThresholds.map(value => `${value}%`).join(' / ') : '已关闭' }}</span>
           <div class="card-actions">
             <button type="button" class="btn" @click="startEdit(b)">编辑</button>
             <template v-if="pendingDeleteId === b.id">

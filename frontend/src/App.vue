@@ -6,6 +6,7 @@ import AuthHarnessModal from './components/AuthHarnessModal.vue';
 import AssistantFloatWindow from './components/AssistantFloatWindow.vue';
 import HomeCosmos from './components/HomeCosmos.vue';
 import { captureContextKey, resetCaptureForAccountSwitch } from './composables/useCaptureFlow';
+import { resetCategories } from './composables/useCategories';
 import { assistantChatKey, createAssistantChat } from './composables/useAssistantChat';
 import { useAuthSession } from './composables/useAuthSession';
 import { nowIso } from './utils/datetime';
@@ -42,6 +43,7 @@ const keepAuthMounted = computed(() => !auth.isMock.value && route.meta.requires
 
 watch(() => auth.accountIdentity.value, () => {
   resetCaptureForAccountSwitch();
+  resetCategories();
   assistantChat.resetAll();
 });
 
@@ -87,6 +89,6 @@ watch(() => auth.modalOpen.value, (open) => {
 
 @media (max-width: 767px) {
   .app-shell:not(.is-home) { display: block; }
-  .app-shell:not(.is-home) .app-main { padding: var(--space-4) var(--space-3) calc(var(--size-bottom-nav) + env(safe-area-inset-bottom, 0px) + var(--space-4)); }
+  .app-shell:not(.is-home) .app-main { padding: var(--space-4) var(--space-3) calc(var(--size-bottom-nav) + env(safe-area-inset-bottom, 0px) + 4.5rem); }
 }
 </style>

@@ -36,11 +36,16 @@ async function load(): Promise<void> {
 }
 
 function onMonthChange(event: Event): void {
-  const value = (event.target as HTMLInputElement).value;
-  if (value) {
-    month.value = value;
-    void load();
+  const input = event.target as HTMLInputElement;
+  const value = input.value;
+  if (!value) return;
+  if (value > previousMonth) {
+    input.value = month.value;
+    error.value = `只能审计已结束的自然月（最晚 ${previousMonth}）`;
+    return;
   }
+  month.value = value;
+  void load();
 }
 
 const baselineHint = computed(() => (audit.value ? `基线：最近 ${audit.value.thresholds.baselineMonths} 个有账单月份` : ''));

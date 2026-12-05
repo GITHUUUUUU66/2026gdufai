@@ -88,7 +88,7 @@ export function buildInlineEditTx(row: InlineDraftItemState): TransactionItem | 
     rawText: row.rawText, occurredAt: iso, occurredDate: iso.slice(0, 10),
     category: row.result.category ? { ...row.result.category, color: '#a5b4fc', icon: 'tag' } : null,
     categoryConfidence: null, sourceModality: row.modality, sourceRef: row.sourceRef,
-    status: 'confirmed', anomalyFlag: null,
+    status: 'confirmed', anomalyFlag: false,
   };
 }
 

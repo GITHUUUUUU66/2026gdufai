@@ -68,7 +68,7 @@ export function buildConfirmedEditTx(row: CaptureSnapshot['records'][number]): T
     sourceModality: row.record.modality,
     sourceRef: row.record.sourceRef,
     status: 'confirmed',
-    anomalyFlag: null,
+    anomalyFlag: false,
   };
 }
 

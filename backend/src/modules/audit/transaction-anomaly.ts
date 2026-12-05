@@ -112,11 +112,12 @@ export function refreshTransactionAnomaly(
     return;
   }
   const deltaCents = row.amount_cents - median;
-  const deltaPercent = Math.round((deltaCents / median) * 1000) / 10;
-  if (deltaCents < config.expenseMinDeltaCents || deltaPercent < config.expenseMinPercent) {
+  const rawPercent = (deltaCents / median) * 100;
+  if (deltaCents < config.expenseMinDeltaCents || rawPercent < config.expenseMinPercent) {
     clear();
     return;
   }
+  const deltaPercent = Math.round(rawPercent * 10) / 10;
 
   const reason: TransactionAnomalyReason = {
     code: 'amount_above_category_median',

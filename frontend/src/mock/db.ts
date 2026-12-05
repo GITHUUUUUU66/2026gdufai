@@ -142,6 +142,8 @@ export function mockListTransactions(query: TransactionQuery): TransactionListRe
       ...tx,
       rawText: preview.rawText,
       rawTextTruncated: preview.rawTextTruncated,
+      anomalyFlag: tx.anomalyFlag ?? false,
+      anomalyReason: tx.anomalyReason ?? null,
       entryType: tx.entryType ?? 'normal',
       matchedTransactionId: tx.matchedTransactionId ?? null,
     };

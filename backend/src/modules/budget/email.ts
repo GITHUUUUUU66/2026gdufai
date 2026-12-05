@@ -60,7 +60,7 @@ export async function dispatchBudgetEmail(
       subject: `记账助手预算提醒 · ${alert.month} · 达到 ${alert.threshold}%`,
       text: [
         `预算：${alert.month} ${alert.categoryName ?? '月度总预算'}`,
-        `提醒阈值：${alert.threshold}%`,
+        `告警阈值：${alert.threshold}%`,
         `触发时已用：${(alert.spentCents / 100).toFixed(2)} 元`,
         `触发时预算：${(alert.amountCents / 100).toFixed(2)} 元`,
         `触发时间：${alert.triggeredAt}`

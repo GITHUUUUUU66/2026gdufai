@@ -202,4 +202,56 @@ describe('单笔消费异常 anomalyFlag', () => {
       .get(id) as { anomaly_flag: number; anomaly_reason: string | null };
     expect(voidedRow).toEqual({ anomaly_flag: 0, anomaly_reason: null });
   });
+
+  it('部分退款下调原账单金额后同步重算原账单异常标记', async () => {
+    insertBaselineTx('dining_08', '2026-08-10', 10000, 1);
+    insertBaselineTx('dining_09', '2026-09-10', 10000, 1);
+    insertBaselineTx('dining_10', '2026-10-10', 10000, 1);
+
+    const originalId = await importTx('k_refund_orig', 30000, '2026-11-16T12:00:00+08:00', '聚餐');
+    expect((await listItem(originalId)).anomalyFlag).toBe(true);
+
+    const refundRes = await app.inject({
+      method: 'POST',
+      url: '/api/transactions/import',
+      payload: {
+        version: 1,
+        batchId: 'b_refund_partial',
+        sentAt: '2026-11-16T14:00:00+08:00',
+        records: [
+          {
+            recordId: 'r_refund_partial',
+            userId: USER,
+            direction: 'income',
+            amount: 250,
+            merchant: '聚餐退款',
+            occurredAt: '2026-11-16T14:00:00+08:00',
+            chatAt: null,
+            rawText: '聚餐退款 250 元',
+            modality: 'text',
+            sourceRef: null,
+            confidence: 0.99,
+            idempotencyKey: 'k_refund_partial',
+            originalTransactionId: originalId
+          }
+        ]
+      }
+    });
+    expect(refundRes.statusCode).toBe(201);
+    const updatedOriginal = await listItem(originalId);
+    expect(updatedOriginal.anomalyFlag).toBe(false);
+    expect(updatedOriginal.anomalyReason).toBeNull();
+  });
+
+  it('百分比阈值使用未舍入值比较（29.96% 不足 30% 时不标异常）', async () => {
+    insertBaselineTx('dining_08', '2026-08-10', 10000, 1);
+    insertBaselineTx('dining_09', '2026-09-10', 10000, 1);
+    insertBaselineTx('dining_10', '2026-10-10', 10000, 1);
+
+    const belowId = await importTx('k_pct_below', 12996, '2026-11-17T12:00:00+08:00');
+    expect((await listItem(belowId)).anomalyFlag).toBe(false);
+
+    const exactId = await importTx('k_pct_exact', 13000, '2026-11-18T12:00:00+08:00');
+    expect((await listItem(exactId)).anomalyFlag).toBe(true);
+  });
 });

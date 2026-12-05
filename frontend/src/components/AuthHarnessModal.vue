@@ -103,10 +103,10 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.harness-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: var(--space-4); overflow-y: auto; background: radial-gradient(circle at 50% 24%, rgba(139, 124, 246, 0.16), transparent 55%), var(--color-modal-backdrop); backdrop-filter: blur(22px); }
+.harness-backdrop { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-start; justify-content: center; padding: var(--space-4); overflow-y: auto; background: radial-gradient(circle at 50% 24%, rgba(139, 124, 246, 0.16), transparent 55%), var(--color-modal-backdrop); backdrop-filter: blur(22px); }
 .harness-backdrop.is-gate { background: radial-gradient(circle at 50% 24%, rgba(139, 124, 246, 0.14), transparent 58%), rgba(5, 3, 12, 0.48); backdrop-filter: blur(8px); }
 .harness-backdrop[hidden] { display: none; }
-.harness-card { width: min(100%, 49rem); min-height: 28.5rem; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); border-radius: 22px; overflow: hidden; background: var(--color-modal-bg); border: var(--border-width) solid rgba(165, 180, 252, 0.22); box-shadow: 0 28px 80px rgba(3, 2, 10, 0.85), inset 0 1px 0 rgba(244, 242, 255, 0.14); color: var(--cosmos-lunar); animation: harness-enter var(--motion-base) var(--ease-out-expo); }
+.harness-card { margin: auto 0; width: min(100%, 49rem); min-height: 28.5rem; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); border-radius: 22px; overflow: hidden; background: var(--color-modal-bg); border: var(--border-width) solid rgba(165, 180, 252, 0.22); box-shadow: 0 28px 80px rgba(3, 2, 10, 0.85), inset 0 1px 0 rgba(244, 242, 255, 0.14); color: var(--cosmos-lunar); animation: harness-enter var(--motion-base) var(--ease-out-expo); }
 .form-pane { padding: 28px; display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .pane-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); }
 .head-meta { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

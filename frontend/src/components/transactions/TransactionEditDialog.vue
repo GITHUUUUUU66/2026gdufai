@@ -9,7 +9,8 @@ import { toYuanInput, yuanToCents } from '../../utils/money';
 const props = defineProps<{ open: boolean; transaction: TransactionItem | null; categories: CategoryItem[] }>();
 const emit = defineEmits<{ close: []; saved: [updated: PatchedTransaction]; voided: [id: string] }>();
 const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
-const dialogRef = ref<(HTMLDialogElement & { showModal?: () => void; close?: () => void }) | null>(null);
+type DialogElement = HTMLDialogElement & { showModal?: () => void; close?: () => void; props?: { open?: unknown } };
+const dialogRef = ref<DialogElement | null>(null);
 const merchant = ref('');
 const amountYuan = ref('');
 const categoryId = ref<number | null>(null);
@@ -24,12 +25,20 @@ const selectedCategory = computed(() => props.categories.find(c => c.id === cate
 const directionSwitchHint = computed(() =>
   Boolean(props.transaction && selectedCategory.value && selectedCategory.value.kind !== props.transaction.direction),
 );
+const isDialogOpen = (el: DialogElement) => Boolean(el.open || el.props?.open);
 
 watch(() => [props.open, props.transaction] as const, async ([isOpen, tx]) => {
   await nextTick();
   const el = dialogRef.value;
-  if (el && isOpen && typeof el.showModal === 'function' && !el.open) { try { el.showModal(); } catch { /* noop */ } }
-  if (el && !isOpen && typeof el.close === 'function' && el.open) { try { el.close(); } catch { /* noop */ } }
+  if (el && isOpen && !isDialogOpen(el)) {
+    if (typeof el.showModal === 'function') {
+      try { el.showModal(); } catch { el.setAttribute?.('open', ''); }
+    } else { el.setAttribute?.('open', ''); }
+  } else if (el && !isOpen && isDialogOpen(el)) {
+    if (typeof el.close === 'function') {
+      try { el.close(); } catch { el.removeAttribute?.('open'); }
+    } else { el.removeAttribute?.('open'); }
+  }
   if (!isOpen || !tx) return;
   merchant.value = isPlaceholderMerchant(tx.merchant) ? '' : (tx.merchant ?? '');
   amountYuan.value = toYuanInput(tx.amountCents);
@@ -87,7 +96,7 @@ async function handleVoid(): Promise<void> {
 </script>
 
 <template>
-  <dialog ref="dialogRef" class="tx-edit-dialog" :open="open" role="dialog" aria-modal="true" aria-labelledby="tx-edit-title" @close="emit('close')">
+  <dialog ref="dialogRef" class="tx-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="tx-edit-title" @close="emit('close')">
     <form v-if="open && transaction" class="tx-edit-form" @submit.prevent="submit">
       <div class="edit-head">
         <h2 id="tx-edit-title">编辑账单</h2>
@@ -131,7 +140,7 @@ async function handleVoid(): Promise<void> {
 </template>
 
 <style scoped>
-.tx-edit-dialog { width: min(92vw, 31rem); padding: var(--space-5); border-radius: var(--radius-xl); border: var(--border-width) solid rgba(165, 180, 252, 0.28); background: var(--color-modal-bg); backdrop-filter: blur(20px); color: var(--color-text); box-shadow: var(--shadow-md); }
+.tx-edit-dialog { margin: auto; width: min(92vw, 31rem); max-height: calc(100dvh - 2rem); overflow-y: auto; padding: var(--space-5); border-radius: var(--radius-xl); border: var(--border-width) solid rgba(165, 180, 252, 0.28); background: var(--color-modal-bg); backdrop-filter: blur(20px); color: var(--color-text); box-shadow: var(--shadow-md); }
 .tx-edit-dialog:not([open]) { display: none; }
 .tx-edit-dialog::backdrop { background: var(--color-modal-backdrop); }
 .tx-edit-form { display: flex; flex-direction: column; gap: var(--space-3); }

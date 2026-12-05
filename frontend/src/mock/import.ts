@@ -112,7 +112,7 @@ function evaluateRecord(record: ImportRecord): ImportResultItem {
     sourceModality: record.modality,
     sourceRef: record.sourceRef,
     status: 'confirmed',
-    anomalyFlag: null,
+    anomalyFlag: false,
   });
 
   const confirmedItem: ImportResultItem = {

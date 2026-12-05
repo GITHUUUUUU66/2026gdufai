@@ -24,8 +24,10 @@ const emit = defineEmits<{
   confirmDuplicate: [];
 }>();
 
+type DialogElement = HTMLDialogElement & { showModal?: () => void; close?: () => void; props?: { open?: unknown } };
 const router = inject(routerKey, null);
-const dupDialog = ref<(HTMLDialogElement & { showModal?: () => void; close?: () => void }) | null>(null);
+const dupDialog = ref<DialogElement | null>(null);
+const isDialogOpen = (el: DialogElement) => Boolean(el.open || el.props?.open);
 
 watch(
   () => props.duplicateNotice,
@@ -33,12 +35,17 @@ watch(
     await nextTick();
     const el = dupDialog.value;
     if (!el) return;
-    if (notice && typeof el.showModal === 'function' && !el.open) {
-      try { el.showModal(); } catch { /* TestNode/旧浏览器回退 :open */ }
-    } else if (!notice && typeof el.close === 'function' && el.open) {
-      try { el.close(); } catch { /* noop */ }
+    if (notice && !isDialogOpen(el)) {
+      if (typeof el.showModal === 'function') {
+        try { el.showModal(); } catch { el.setAttribute?.('open', ''); }
+      } else { el.setAttribute?.('open', ''); }
+    } else if (!notice && isDialogOpen(el)) {
+      if (typeof el.close === 'function') {
+        try { el.close(); } catch { el.removeAttribute?.('open'); }
+      } else { el.removeAttribute?.('open'); }
     }
   },
+  { immediate: true },
 );
 </script>
 
@@ -79,7 +86,6 @@ watch(
     v-if="duplicateNotice"
     ref="dupDialog"
     class="dup-dialog"
-    :open="true"
     role="dialog"
     aria-modal="true"
     @close="emit('clearDuplicate')"
@@ -103,7 +109,7 @@ watch(
 .discard-confirm { display: flex; flex-direction: column; gap: var(--space-2); }
 .confirm-check { display: flex; align-items: center; gap: var(--space-2); min-height: var(--size-touch); font-size: var(--text-sm); }
 .confirm-check input { width: 1.25rem; height: 1.25rem; flex: none; }
-.dup-dialog { width: min(92vw, 30rem); padding: var(--space-4); border-radius: var(--radius-xl); border: var(--border-width) solid var(--color-warning); background: var(--color-modal-bg); backdrop-filter: blur(20px); color: var(--color-text); box-shadow: var(--shadow-md); }
+.dup-dialog { margin: auto; width: min(92vw, 30rem); max-height: calc(100dvh - 2rem); overflow-y: auto; padding: var(--space-4); border-radius: var(--radius-xl); border: var(--border-width) solid var(--color-warning); background: var(--color-modal-bg); backdrop-filter: blur(20px); color: var(--color-text); box-shadow: var(--shadow-md); }
 .dup-dialog::backdrop { background: var(--color-modal-backdrop); }
 .dup-msg { margin: 0 0 var(--space-3); color: var(--color-warning); font-size: var(--text-sm); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
