@@ -128,7 +128,7 @@ export function mockMonthlyAudit(monthRaw?: string | null, now: Date = new Date(
       if (deltaCents > 0 && deltaCents >= THRESHOLDS.expenseMinDeltaCents && rawPercent >= THRESHOLDS.expenseMinPercent) {
         expenseAboveMedian.push({ ...base, deltaCents, deltaPercent: roundPercent(rawPercent), isNew: false });
       }
-    } else if (deltaCents < 0 && -deltaCents >= THRESHOLDS.incomeMinDeltaCents && rawPercent <= -THRESHOLDS.incomeMinPercent) {
+    } else if (observed === 0 || (deltaCents < 0 && -deltaCents >= THRESHOLDS.incomeMinDeltaCents && rawPercent <= -THRESHOLDS.incomeMinPercent)) {
       incomeBelowMedian.push({ ...base, deltaCents, deltaPercent: observed === 0 ? -100 : roundPercent(rawPercent), isNew: false });
     }
   }

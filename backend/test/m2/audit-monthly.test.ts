@@ -269,6 +269,49 @@ describe('GET /api/audit/monthly（#108 v1.13 / §2.15）', () => {
     }
   });
 
+  it('收入归零时直接按 -100% 入列，不受金额门限限制', () => {
+    const zeroDb = openDatabase(':memory:');
+    seedCategories(zeroDb);
+    zeroDb
+      .prepare('INSERT OR IGNORE INTO users (id, nickname, created_at) VALUES (?, ?, ?)')
+      .run(USER, USER, '2026-08-01T00:00:00+08:00');
+    try {
+      // 基线月转账收入 50 元（低于默认 incomeMinDeltaCents=100 元），审计月无该类别收入。
+      for (const month of ['2026-08', '2026-09', '2026-10']) {
+        insertTxInto(zeroDb, {
+          id: `small_transfer_${month}`,
+          date: `${month}-10`,
+          direction: 'income',
+          amountCents: 5000,
+          categoryId: 10
+        });
+        insertTxInto(zeroDb, { id: `small_expense_${month}`, date: `${month}-11`, amountCents: 1000, categoryId: 1 });
+      }
+      insertTxInto(zeroDb, { id: 'small_expense_audit', date: '2026-11-10', amountCents: 1000, categoryId: 1 });
+
+      const result = buildMonthlyAudit(
+        zeroDb,
+        USER,
+        '2026-11',
+        DEFAULT_AUDIT_CONFIG,
+        new Date('2026-12-15T00:00:00+08:00')
+      );
+      expect(result.status).toBe('ok');
+      expect(result.incomeBelowMedian).toEqual([
+        expect.objectContaining({
+          categoryId: 10,
+          observedCents: 0,
+          medianCents: 5000,
+          deltaCents: -5000,
+          deltaPercent: -100,
+          isNew: false
+        })
+      ]);
+    } finally {
+      zeroDb.close();
+    }
+  });
+
   it('未登录且开启鉴权时返回 401', async () => {
     const guarded = buildApp({ config: { ...config, authRequired: true, authToken: 'secret' }, db });
     try {

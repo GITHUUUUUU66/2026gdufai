@@ -810,3 +810,20 @@
 - **验证**：`cd frontend && ./node_modules/.bin/vue-tsc --noEmit` 通过；前端全量 `vitest run` 33 文件 **180 例**全通过
 - **人工审核**：待另一位协作者复核（作者不能自审）
 - **遗留问题**：#112 P1-6（预算历史阈值/账单搜索）与 P2 其余前端项未处理
+
+### LOG-Tarnishedtaffy-20261205-15
+
+- **时间**：2026-12-05 17:20（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：reviewer 汇总 + M2 审计 / `fix/m2-audit-zero-income` / 待建（Refs #112 P1-3）
+- **任务**：以 reviewer 身份审议并合并 #125–#128，然后修复 P1-3「收入归零未豁免门限」
+- **关键提示词**：「开始审议 然后做未完成的部分」
+- **代理做了什么**：
+  - 逐个复核 #125/#126/#127/#128 的 CI（install/typecheck/lint/test/build、Docker build/smoke 全绿）与 diff，按日志编号顺序 squash 合并；后续分支先合入最新 `main`，仅解决 `docs/agent-logs/Tarnishedtaffy.md` 尾部追加冲突（保留两条记录，不改写已提交内容）
+  - `backend/src/modules/audit/service.ts`：收入类别 `observedCents = 0 && median > 0` 时直接入列 `incomeBelowMedian`，不再受 `incomeMinDeltaCents` / `incomeMinPercent` 门限限制（#108 口径 #8）
+  - `frontend/src/mock/audit.ts`：mock 同口径对齐，收入归零直接按 `-100%` 入列
+  - 先补失败用例：后端 `audit-monthly.test.ts` 用基线 50 元、审计月无收入的独立库验证不受金额门限影响；前端 `app-audit.test.ts` 追加基线「转账」50 元后断言 `-100%`
+- **决策**：`observed = 0 && median > 0` 的 `deltaPercent` 本即 `-100`，无需额外计算；仅收入方向豁免，支出新增类别仍走 `newCategoryMinCents`；mock 与后端保持同一判断条件，避免演示模式漏报
+- **验证**：后端 `tsc --noEmit`、`eslint src/modules/audit/service.ts test/m2/audit-monthly.test.ts` 通过，全量 `vitest run` 45 文件 **453 例**全通过；前端 `vue-tsc --noEmit` 通过，全量 `vitest run` 33 文件 **181 例**全通过
+- **人工审核**：待另一位协作者复核（作者不能自审）
+- **遗留问题**：P1-6 预算历史 >100% 阈值无法移除、P2 同日排序与文档同步（TRUST_PROXY 契约行、GLOSSARY 术语统一）仍待处理

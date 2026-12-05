@@ -197,11 +197,13 @@ export function buildMonthlyAudit(
       }
       continue;
     }
+    // #108 口径 #8：收入归零（observed = 0 且 median > 0）直接按 -100% 入列，不受金额/百分比门限限制。
     if (
-      deltaCents < 0 &&
-      -deltaCents >= config.incomeMinDeltaCents &&
-      rawPercent !== null &&
-      rawPercent <= -config.incomeMinPercent
+      (observedCents === 0 && median > 0) ||
+      (deltaCents < 0 &&
+        -deltaCents >= config.incomeMinDeltaCents &&
+        rawPercent !== null &&
+        rawPercent <= -config.incomeMinPercent)
     ) {
       incomeFindings.push(finding);
     }

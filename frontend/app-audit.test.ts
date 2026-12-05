@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { getMonthlyAudit } from './src/api/audit';
 import { mockMonthlyAudit } from './src/mock/audit';
+import { storeTransactions } from './src/mock/store';
 import StatsAuditCard from './src/components/StatsAuditCard.vue';
 import { dispatch, findNode, mountUi, visibleText } from './test-support/app-renderer';
 
@@ -102,5 +103,41 @@ it('汇总行基线为 0 时显示“—”而不是“新增类别”', async (
     expect(text).not.toContain('+¥100.00（新增类别）');
   } finally {
     mounted.unmount();
+  }
+});
+
+it('收入归零时按 -100% 入列，不受金额门限限制', () => {
+  // 基线月「转账」收入 50 元（低于 incomeMinDeltaCents=100 元），审计月无该类收入。
+  const appended = ['2026-08', '2026-09', '2026-10'].map(month => ({
+    id: `tx-transfer-${month}-01`,
+    direction: 'income' as const,
+    amountCents: 5000,
+    merchant: '转账收入',
+    rawText: '转账收入 50.00 元',
+    occurredAt: `${month}-10T12:00:00+08:00`,
+    occurredDate: `${month}-10`,
+    category: { id: 10, name: '转账', color: '#F472B6', icon: 'swap' },
+    categoryConfidence: 0.95,
+    sourceModality: 'text',
+    sourceRef: null,
+    status: 'confirmed',
+    anomalyFlag: null,
+  }));
+  storeTransactions.push(...appended);
+  try {
+    const result = mockMonthlyAudit('2026-11', MOCK_NOW);
+    const transfer = result.incomeBelowMedian.find(item => item.categoryId === 10);
+    expect(transfer).toMatchObject({
+      observedCents: 0,
+      medianCents: 5000,
+      deltaCents: -5000,
+      deltaPercent: -100,
+      isNew: false,
+    });
+  } finally {
+    const ids = new Set(appended.map(item => item.id));
+    for (let index = storeTransactions.length - 1; index >= 0; index -= 1) {
+      if (ids.has(storeTransactions[index]!.id)) storeTransactions.splice(index, 1);
+    }
   }
 });
