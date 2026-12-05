@@ -30,6 +30,7 @@ function insert(options: {
   direction: 'expense' | 'income';
   amountCents: number;
   categoryId: number;
+  time?: string;
 }): string {
   const id = `tx_extra_${++sequence}`;
   db.prepare(
@@ -44,7 +45,7 @@ function insert(options: {
     USER,
     options.direction,
     options.amountCents,
-    `${options.date}T12:00:00+08:00`,
+    `${options.date}T${options.time ?? '12:00:00'}+08:00`,
     options.date,
     options.categoryId,
     `key_${id}`
@@ -133,6 +134,15 @@ describe('统计补充用例', () => {
 });
 
 describe('账单一览补充用例', () => {
+  it('同日多笔按 occurred_at 倒序，同一时刻再按 id 倒序', async () => {
+    // 先插入晚于 18:00 的记录（id 较小），再插入 08:00 的记录（id 较大）：
+    // 旧实现按 id 倒序会把早上的记录排在前面，新实现应按 occurred_at 倒序。
+    const late = insert({ date: '2026-11-20', direction: 'expense', amountCents: 200, categoryId: 1, time: '18:00:00' });
+    const early = insert({ date: '2026-11-20', direction: 'expense', amountCents: 100, categoryId: 1, time: '08:00:00' });
+    const { body } = await getJson('/api/transactions?from=2026-11-20&to=2026-11-20&limit=10');
+    expect((body.items as Array<{ id: string }>).map((item) => item.id)).toEqual([late, early]);
+  });
+
   it('同日多笔按 id 倒序，游标翻页无重复', async () => {
     const first = await getJson('/api/transactions?limit=2');
     const firstIds = (first.body.items as Array<{ id: string }>).map((item) => item.id);

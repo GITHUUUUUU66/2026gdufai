@@ -844,3 +844,19 @@
 - **验证**：`vue-tsc --noEmit` 通过；`app-budget.test.ts` 11 例通过；前端全量 `vitest run` 33 文件 **182 例**全通过（含单文件 200 行静态扫描）
 - **人工审核**：待另一位协作者复核（作者不能自审）
 - **遗留问题**：P2 同日排序（`ledger/transactions.ts` 改按 `occurred_at DESC`）与文档同步（TRUST_PROXY 契约行、GLOSSARY §2/§9 术语统一）仍待处理
+
+### LOG-Tarnishedtaffy-20261205-17
+
+- **时间**：2026-12-05 17:28（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 账单一览 / `fix/m2-same-day-order` / 待建（Refs #112 P2）
+- **任务**：同日账单按 `occurred_at` 倒序，避免随机 UUIDv4 `id DESC` 决定同一天内的展示顺序
+- **关键提示词**：「开始审议 然后做未完成的部分」
+- **代理做了什么**：
+  - `ledger/transactions.ts`：列表排序改为 `ORDER BY t.occurred_at DESC, t.id DESC`，同一时刻仍用 id 倒序保证稳定
+  - 游标从 `occurred_date|id` 改为 `occurred_at|id`，翻页条件同步改为 `(occurred_at < ? OR (occurred_at = ? AND id < ?))`；`DATETIME_RE` 兼容 `Z` 与任意 `±HH:MM` 历史偏移
+  - 先补失败用例：`query-extra.test.ts` 同日先插入 18:00（id 小）、再插入 08:00（id 大），断言返回 18:00 在前；原 id 倒序实现会失败
+- **决策**：游标对客户端保持不透明，仅内部格式升级，避免同日多笔翻页漏项；同一 `occurred_at` 用 id 倒序作稳定兜底；未新增索引，沿用现有 `(user_id, entry_type, occurred_date)` 过滤
+- **验证**：`tsc --noEmit`、`eslint` 通过；`query-extra` / `transactions` / `transactions-keyword` 34 例通过；后端全量 `vitest run` 45 文件 **453 例**全通过
+- **人工审核**：待另一位协作者复核（作者不能自审）
+- **遗留问题**：文档同步（契约 §2.14.10 TRUST_PROXY 行、§2.13 DEMO_USER_ID、GLOSSARY §2/§9 术语统一）仍待处理

@@ -61,6 +61,8 @@ export interface TransactionListResult {
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** 游标携带 occurred_at，用于同日精确翻页；兼容历史非 +08:00 偏移。 */
+const DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 const MAX_LIMIT = 100;
 const MAX_KEYWORD_CODE_POINTS = 50;
 const MAX_RAW_TEXT_CODE_POINTS = 200;
@@ -127,11 +129,11 @@ function formatRawTextPreview(note: string | null): { rawText: string | null; ra
   return { rawText: trimmed, rawTextTruncated: false };
 }
 
-function encodeCursor(date: string, id: string): string {
-  return Buffer.from(`${date}|${id}`, 'utf8').toString('base64url');
+function encodeCursor(occurredAt: string, id: string): string {
+  return Buffer.from(`${occurredAt}|${id}`, 'utf8').toString('base64url');
 }
 
-function decodeCursor(cursor: string): { date: string; id: string } {
+function decodeCursor(cursor: string): { occurredAt: string; id: string } {
   let decoded: string;
   try {
     decoded = Buffer.from(cursor, 'base64url').toString('utf8');
@@ -142,12 +144,12 @@ function decodeCursor(cursor: string): { date: string; id: string } {
   if (separator <= 0) {
     invalid('cursor 无效');
   }
-  const date = decoded.slice(0, separator);
+  const occurredAt = decoded.slice(0, separator);
   const id = decoded.slice(separator + 1);
-  if (!DATE_RE.test(date) || id === '') {
+  if (!DATETIME_RE.test(occurredAt) || id === '') {
     invalid('cursor 无效');
   }
-  return { date, id };
+  return { occurredAt, id };
 }
 
 interface ListRow {
@@ -250,8 +252,8 @@ export function listTransactions(db: Db, userId: string, query: TransactionListQ
   const params = [...baseParams];
   if (query.cursor !== undefined) {
     const cursor = decodeCursor(query.cursor);
-    conditions.push('(t.occurred_date < ? OR (t.occurred_date = ? AND t.id < ?))');
-    params.push(cursor.date, cursor.date, cursor.id);
+    conditions.push('(t.occurred_at < ? OR (t.occurred_at = ? AND t.id < ?))');
+    params.push(cursor.occurredAt, cursor.occurredAt, cursor.id);
   }
 
   const rows = db
@@ -263,7 +265,7 @@ export function listTransactions(db: Db, userId: string, query: TransactionListQ
          FROM transactions t
          LEFT JOIN categories c ON c.id = t.category_id
         WHERE ${conditions.join(' AND ')}
-        ORDER BY t.occurred_date DESC, t.id DESC
+        ORDER BY t.occurred_at DESC, t.id DESC
         LIMIT ?`
     )
     .all(...params, limit + 1) as ListRow[];
@@ -341,7 +343,7 @@ export function listTransactions(db: Db, userId: string, query: TransactionListQ
     page: {
       limit,
       hasMore,
-      nextCursor: hasMore && lastRow !== undefined ? encodeCursor(lastRow.occurred_date, lastRow.id) : null
+      nextCursor: hasMore && lastRow !== undefined ? encodeCursor(lastRow.occurred_at, lastRow.id) : null
     },
     meta: { unit: 'cent', isEmpty: anyRow.present === 0 }
   };
