@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,11 @@ function extractCookie(setCookieHeader: string | string[] | undefined): string {
 }
 
 const migrationsDir = fileURLToPath(new URL('../../src/db/migrations/', import.meta.url));
+const latestMigrationVersion = Math.max(
+  ...readdirSync(migrationsDir)
+    .filter((file) => file.endsWith('.sql'))
+    .map((file) => Number(file.slice(0, 3)))
+);
 
 function makeConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
@@ -138,6 +143,61 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
     });
     expect(regB.statusCode).toBe(201);
     expect(regB.json()).toMatchObject({ user: { username: 'Bob_02', role: 'user' } });
+  });
+
+  it('普通账号只记录自身预算告警，固定收件邮箱只接收主账号的提醒', async () => {
+    const { app, db, config } = setup({
+      authAdminUsername: 'demo_admin',
+      authAdminPassword: 'demo-password123',
+      smtp: {
+        host: 'smtp.example.test', port: 465, user: 'from@example.test', password: 'test', to: 'to@example.test'
+      }
+    });
+    seedAdminAccount(db, config);
+    const mainLogin = await app.inject({
+      method: 'POST', url: '/api/auth/login',
+      payload: { username: 'demo_admin', password: 'demo-password123' }
+    });
+    expect(mainLogin.statusCode).toBe(200);
+    expect(mainLogin.json()).toMatchObject({ user: { id: config.demoUserId, role: 'admin' } });
+
+    const ordinaryLogin = await app.inject({
+      method: 'POST', url: '/api/auth/register',
+      payload: { username: 'ordinary', password: 'ordinary-password123' }
+    });
+    expect(ordinaryLogin.statusCode).toBe(201);
+    expect(ordinaryLogin.json()).toMatchObject({ user: { role: 'user' } });
+    const ordinaryUserId = ordinaryLogin.json<{ user: { id: string } }>().user.id;
+
+    for (const [userId, login] of [[config.demoUserId, mainLogin], [ordinaryUserId, ordinaryLogin]] as const) {
+      const headers = { cookie: extractCookie(login.headers['set-cookie']) };
+      const budget = await app.inject({
+        method: 'PUT', url: '/api/budgets', headers,
+        payload: { month: '2026-11', scope: 'total', categoryId: null, amountCents: 10000, alertThresholds: [80] }
+      });
+      expect(budget.statusCode).toBe(200);
+      const occurredAt = '2026-11-14T09:12:00+08:00';
+      const imported = await app.inject({
+        method: 'POST', url: '/api/transactions/import', headers,
+        payload: {
+          version: 1, batchId: 'm4-budget-email', sentAt: occurredAt,
+          records: [{
+            recordId: 'm4-budget-email', userId, direction: 'expense', amount: 80,
+            merchant: '邮件验收商户', occurredAt, chatAt: null, rawText: '测试支出 80',
+            modality: 'text', sourceRef: null, confidence: 0.9, idempotencyKey: 'm4-budget-email'
+          }]
+        }
+      });
+      expect(imported.statusCode).toBe(201);
+      expect(imported.json()).toMatchObject({ results: [{ status: 'confirmed' }] });
+    }
+
+    expect(db.prepare(
+      'SELECT b.user_id, a.channel FROM budget_alerts a JOIN budgets b ON b.id = a.budget_id ORDER BY a.id'
+    ).all()).toEqual([
+      { user_id: config.demoUserId, channel: 'email' },
+      { user_id: ordinaryUserId, channel: 'log' }
+    ]);
   });
 
   it('登录失败连续 5 次触发 429 限流，关闭自助注册返回 403', async () => {
@@ -536,7 +596,7 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
 
       const db = openDatabase(path);
       try {
-        expect(Number(db.pragma('user_version', { simple: true }))).toBe(4);
+        expect(Number(db.pragma('user_version', { simple: true }))).toBe(latestMigrationVersion);
         const tx = db
           .prepare("SELECT idempotency_key FROM transactions WHERE id = 'tx_legacy'")
           .get() as { idempotency_key: string };

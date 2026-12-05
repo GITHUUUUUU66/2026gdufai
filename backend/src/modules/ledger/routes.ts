@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AppError } from '../../shared/errors.ts';
 import { invalidBatch } from '../../shared/errors.ts';
 import { toShanghaiDate } from '../../shared/time.ts';
-import { recalcBudgetsForCategory, recalcBudgetsForMonthAll } from '../budget/service.ts';
+import { isBudgetEmailEnabled, recalcBudgetsForCategory, recalcBudgetsForMonthAll } from '../budget/index.ts';
 import type { ReadCaptureUploadOutcome } from '../capture/index.ts';
 import { processBatch } from './intake.ts';
 import { buildRecordingProgress, buildStats, type StatsDirection, type StatsDimension, type StatsOrder } from './stats.ts';
@@ -127,8 +127,9 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
           .filter((item) => item.status === 'confirmed' && item.occurredAt !== null)
           .map((item) => toShanghaiDate(item.occurredAt as string).slice(0, 7))
       );
+      const emailEnabled = isBudgetEmailEnabled(app.config, request.authUserId);
       for (const month of months) {
-        recalcBudgetsForMonthAll(app.db, request.authUserId, month);
+        recalcBudgetsForMonthAll(app.db, request.authUserId, month, emailEnabled);
       }
       return imported;
     })();
@@ -226,14 +227,16 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
       app.db,
       id,
       request.authUserId,
-      (request.body ?? {}) as PatchTransactionInput
+      (request.body ?? {}) as PatchTransactionInput,
+      isBudgetEmailEnabled(app.config, request.authUserId)
     );
     return reply.send(result);
   });
 
   app.post('/api/transactions/:id/void', async (request, reply) => {
     const id = (request.params as { id: string }).id;
-    return reply.send(voidTransactionById(app.db, id, request.authUserId));
+    const emailEnabled = isBudgetEmailEnabled(app.config, request.authUserId);
+    return reply.send(voidTransactionById(app.db, id, request.authUserId, emailEnabled));
   });
 
   app.post('/api/categories', async (request, reply) => {
@@ -264,7 +267,8 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
     }
     const result = app.db.transaction(() => {
       const moved = reassignCategory(app.db, id, target as number, request.authUserId);
-      recalcBudgetsForCategory(app.db, request.authUserId, target as number);
+      const emailEnabled = isBudgetEmailEnabled(app.config, request.authUserId);
+      recalcBudgetsForCategory(app.db, request.authUserId, target as number, emailEnabled);
       return moved;
     })();
     return reply.send(result);

@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,11 @@ import { openDatabase } from '../../src/db/client.ts';
 import { PRESET_CATEGORIES, seedCategories } from '../../src/db/seed/categories.ts';
 
 const migrationsDir = fileURLToPath(new URL('../../src/db/migrations/', import.meta.url));
+const latestMigrationVersion = Math.max(
+  ...readdirSync(migrationsDir)
+    .filter((file) => file.endsWith('.sql'))
+    .map((file) => Number(file.slice(0, 3)))
+);
 const dirs: string[] = [];
 
 afterAll(() => {
@@ -153,7 +158,7 @@ describe('迁移 003：贷款利息类别', () => {
     };
     expect(rule.category_id).toBe(14);
 
-    expect(Number(db.pragma('user_version', { simple: true }))).toBe(4);
+    expect(Number(db.pragma('user_version', { simple: true }))).toBe(latestMigrationVersion);
     db.close();
   });
 

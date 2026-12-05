@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { loadSmtpConfig, type SmtpConfig } from './smtp.ts';
 import {
   loadAiConfig,
   type AiConfig,
@@ -47,6 +48,9 @@ export interface AppConfig {
   readonly authAdminPasswordHash?: string | null;
   /** 外部 AI 服务端点配置；测试构造最小 AppConfig 时可省略。 */
   readonly ai?: AiConfig;
+  readonly smtp?: SmtpConfig;
+  /** 部分设置 SMTP 时，仅记录缺少的环境变量名称。 */
+  readonly smtpMissingFields?: readonly string[];
   /** 月度收支异常审计阈值；测试构造最小 AppConfig 时可省略（路由回退默认值）。 */
   readonly audit?: AuditConfig;
 }
@@ -102,6 +106,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     authAdminPassword: readOptionalTrimmed(env.AUTH_ADMIN_PASSWORD),
     authAdminPasswordHash: readOptionalTrimmed(env.AUTH_ADMIN_PASSWORD_HASH),
     ai: loadAiConfig(env),
+    ...loadSmtpConfig(env),
     audit: loadAuditConfig(env)
   };
 }

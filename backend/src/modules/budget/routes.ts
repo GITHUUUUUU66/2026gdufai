@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { isBudgetEmailEnabled } from './email.ts';
 import { listBudgets, removeBudget, upsertBudget } from './service.ts';
 
 function firstValue(value: unknown): string | undefined {
@@ -19,7 +20,8 @@ export async function registerBudgetRoutes(app: FastifyInstance): Promise<void> 
   });
 
   app.put('/api/budgets', async (request, reply) => {
-    return reply.send(upsertBudget(app.db, request.authUserId, request.body));
+    const emailEnabled = isBudgetEmailEnabled(app.config, request.authUserId);
+    return reply.send(upsertBudget(app.db, request.authUserId, request.body, emailEnabled));
   });
 
   app.delete('/api/budgets/:id', async (request, reply) => {

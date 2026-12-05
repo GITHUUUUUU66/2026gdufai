@@ -15,7 +15,7 @@
 | MVP-1 | 自然语言 / 语音记账 + 小票截图 OCR，识别结果可确认修正 | M1 | 已实现（上传/抽取路由、文字/语音/图片识别、追问与确认入库已合入） | 单元测试 stub + 路由级虚构素材验证；真实 AI 语音与完整追问链路人工验收待补 |
 | MVP-2 | 消费自动分类，按类别 / 时间维度统计 | M2 | 已实现分类入库、统计与中性记录处理 | backend test/m2；frontend/verify2.test.ts |
 | MVP-3 | 自然语言查账与 AI 助手多轮对话 | M3 + 前端 | 真实模式下右下角「问问 AI」悬浮窗通过服务端 `POST /api/assistant/chat`（Responses 协议）调用受控查账/预算/草稿工具；统计页与离线演示模式保留 `query.ts` 双轨规则解析 | backend test/assistant；frontend/app-query.test.ts、app-assistant.test.ts |
-| MVP-4 | 月度预算设定与超支提醒 | M4 | 已实现预算 CRUD、超支提醒与重算 | backend test/m4；frontend/app-budget.test.ts |
+| MVP-4 | 月度预算设定与超支提醒 | M4 | 已实现预算 CRUD、告警重算和可选 SMTP 邮件通知 | backend test/m4；frontend/app-budget.test.ts |
 | 扩展 | 多轮追问、可视化报表 | — | 已实现（多轮追问、统计图与近 7 天记账树） | 前后端测试与浏览器回归 |
 | 扩展 | 游戏化成长 | M2 + 前端 | 已实现（累计记账天数、阶段与距下一阶段天数） | backend test/m2/recording-progress.test.ts；frontend/app-recording-tree.test.ts |
 | 扩展 | 异常消费审计 | — | 未开始 | — |
@@ -68,6 +68,22 @@ docker compose up --build
 `docker compose` 演示容器默认 `AUTH_ALLOW_REGISTER=true` 以便空库首次启动（这是对「生产默认 `false`」的唯一例外，见 `docker-compose.yml` 注释）；容器内 `NODE_ENV=production`，因此正式部署必须在 `.env` 中显式设为 `false`，并同时配置 `AUTH_ADMIN_USERNAME` + `AUTH_ADMIN_PASSWORD_HASH` 预置管理员，不要依赖首个注册账号成为 admin。Compose 构建自动使用 `DEMO_USER_ID` 设置前端的 `VITE_DEMO_USER_ID`。更换演示用户后执行 `docker compose up --build`；直接运行 Docker build 时可用同名 build arg 设置前端用户，并确保运行时 `DEMO_USER_ID` 相同。分开开发前后端时，在根 `.env` 中同时设置这两个变量。
 
 默认真实模式下采用 DSH 风格「账号密码 + SQLite `auth_sessions` `HttpOnly; SameSite=Lax` Cookie + 失败限流」全站门禁，支持多账号数据隔离与「设备会话」实时查看/踢出。若需自动化脚本直连，仍可配置 `APP_AUTH_TOKEN` 并通过 Bearer 头或在弹窗「服务令牌」标签接入。生产部署请先用 `AUTH_ADMIN_USERNAME` + `AUTH_ADMIN_PASSWORD_HASH` 预置管理员，并保持 `AUTH_ALLOW_REGISTER=false`；生产默认关闭自助注册，不要依赖首个注册账号成为 admin。生产部署严禁提交真实 `.env` 或明文口令。
+
+### 预算邮件通知（可选）
+
+在 QQ 邮箱网页的设置中开启 IMAP/SMTP 服务并生成授权码。将以下变量填入服务器的 `.env`，并重新创建应用容器，以便加载新环境变量。部署前备份账本数据。
+
+```env
+SMTP_HOST=smtp.qq.com
+SMTP_PORT=465
+SMTP_USER=sender@example.com
+SMTP_PASSWORD=
+SMTP_TO=recipient@example.com
+```
+
+`SMTP_USER` 填完整的发件邮箱，`SMTP_PASSWORD` 填 QQ 邮箱生成的授权码，`SMTP_TO` 填一个固定收件邮箱。全部留空时仅记录预算告警。部分配置时，启动日志会列出缺少的环境变量名称，邮件保持关闭。端口默认 465。配置完整但端口或地址格式无效时，启动会报错。配置完成后，只有绑定到 DEMO_USER_ID 的主账号会为新触发的告警发邮件，普通账号只记录站内告警。历史站内告警不补发。邮件包含月份、预算范围、阈值和触发时金额，先用虚构数据验收。发信在后台进行，失败后从该次投递结束起等待 30 秒再重试，最多尝试三次。
+
+验收可建一个 100 元预算，依次确认入账 79 元、1 元、20 元，分别检查收不到提醒、收到 80% 提醒、收到 100% 提醒。再次入账不应重复发送同一档提醒。
 
 ### AI 服务变量（M1 多模态识别与抽取）
 
