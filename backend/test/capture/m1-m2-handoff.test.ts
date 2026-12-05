@@ -11,6 +11,7 @@ import {
   createCaptureExtractor,
   createCaptureSession,
   mergeDraftPatch,
+  recordCaptureUpload,
   saveCaptureUpload,
   type CaptureAiProvider,
   type CaptureDraft
@@ -234,6 +235,16 @@ describe('M1 识别草稿与真实 M2 入库契约联调', () => {
     });
     expect(imgSaved.ok && voiceSaved.ok).toBe(true);
     if (!imgSaved.ok || !voiceSaved.ok) return;
+    recordCaptureUpload(db, {
+      ...imgSaved.upload,
+      userId: config.demoUserId,
+      createdAt: SENT_AT
+    });
+    recordCaptureUpload(db, {
+      ...voiceSaved.upload,
+      userId: config.demoUserId,
+      createdAt: SENT_AT
+    });
 
     const extractor = createCaptureExtractor({
       uploadDir,

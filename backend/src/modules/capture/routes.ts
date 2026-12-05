@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { AppError } from '../../shared/errors.ts';
+import { nowIsoShanghai } from '../../shared/time.ts';
 import type { CaptureExtractor } from './extractor.ts';
 import {
   isPlainObject,
@@ -7,8 +8,9 @@ import {
   normalizeReferenceTime,
   validatePendingFeedbackHints
 } from './normalizers.ts';
-import { validateCaptureDraft } from './schema.ts';
-import { saveCaptureUpload, verifyCaptureUploadRef } from './storage.ts';
+import { isControlledSourceRef, validateCaptureDraft } from './schema.ts';
+import { deleteControlledUpload, saveCaptureUpload, verifyCaptureUploadRef } from './storage.ts';
+import { isCaptureUploadOwnedByUser, recordCaptureUpload } from './uploads-repository.ts';
 import type { CaptureFailure, CaptureModality, PendingFeedbackHint } from './types.ts';
 
 const MAX_UPLOAD_FILE_BYTES = 15 * 1024 * 1024;
@@ -241,6 +243,20 @@ export async function registerCaptureRoutes(
       throw mapCaptureFailureToAppError(outcome.failure, 'upload');
     }
 
+    try {
+      recordCaptureUpload(app.db, {
+        sourceRef: outcome.upload.sourceRef,
+        userId: request.authUserId,
+        modality: outcome.upload.modality,
+        mimeType: outcome.upload.mimeType,
+        byteLength: outcome.upload.byteLength,
+        createdAt: nowIsoShanghai()
+      });
+    } catch (error: unknown) {
+      await deleteControlledUpload(app.config.uploadDir, outcome.upload.sourceRef).catch(() => {});
+      throw error;
+    }
+
     return reply.status(201).send(outcome.upload);
   });
 
@@ -301,6 +317,12 @@ export async function registerCaptureRoutes(
       if (typeof body.sourceRef !== 'string' || body.sourceRef.trim() === '') {
         throw invalidCaptureInput(`${modality} 模态抽取必须提供有效的 sourceRef。`, 'sourceRef');
       }
+      if (
+        !isControlledSourceRef(body.sourceRef) ||
+        !isCaptureUploadOwnedByUser(app.db, body.sourceRef, request.authUserId)
+      ) {
+        throw invalidCaptureInput('找不到对应的上传文件，请重新上传。', 'sourceRef');
+      }
       const outcome =
         modality === 'image'
           ? await options.extractor.extractFromImage({
@@ -350,6 +372,9 @@ export async function registerCaptureRoutes(
           `${validDraft.modality} 模态的 currentDraft.sourceRef 不能为空。`,
           'currentDraft.sourceRef'
         );
+      }
+      if (!isCaptureUploadOwnedByUser(app.db, validDraft.sourceRef, request.authUserId)) {
+        throw invalidCaptureInput('找不到对应的上传文件，请重新上传。', 'currentDraft.sourceRef');
       }
       const verified = await verifyCaptureUploadRef(
         app.config.uploadDir,

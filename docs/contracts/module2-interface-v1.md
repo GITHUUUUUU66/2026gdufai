@@ -554,7 +554,7 @@ POST /api/transactions/tx_xxx/void
   - 必须形如 `uploads/YYYY/MM/<uuid>.<ext>`，`<uuid>` 为小写 8-4-4-4-12 十六进制；落盘目录受服务端 `UPLOAD_DIR` 控制，接口**不返回宿主机绝对路径**；
   - 禁止绝对路径、`..`、`file://`、`data:`、`http(s)://` 与浏览器裸文件名；
   - 服务端落盘/读取需校验逐级父目录真实性，禁止符号链接逃逸、多硬链接（`nlink > 1`）与 TOCTOU 替换；
-  - M2 导入接口仅原样透传/保存 `sourceRef` 字符串，不做文件读取。
+  - M2 导入接口仅原样透传/保存 `sourceRef` 字符串，不做文件读取；但会校验受控 `sourceRef` 的归属：不属于当前登录用户或未登记归属时，整批返回 `400 INVALID_BATCH`（`field: "records[i].sourceRef"`）。
 - **上传失败错误映射**：
   - 空文件 / 缺文件字段 → `400 INVALID_UPLOAD`
   - 超过大小上限 → `413 INVALID_UPLOAD`

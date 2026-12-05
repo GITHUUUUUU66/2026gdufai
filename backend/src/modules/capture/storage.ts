@@ -492,6 +492,42 @@ async function openVerifiedUpload(
 }
 
 /**
+ * 安全删除受控 `sourceRef` 对应的文件（用于入库登记失败回滚），禁止符号链接逃逸与多硬链接删除。
+ */
+export async function deleteControlledUpload(uploadDir: string, sourceRef: string): Promise<void> {
+  if (!isControlledSourceRef(sourceRef)) {
+    return;
+  }
+  const segments = sourceRef.slice('uploads/'.length).split('/');
+  const [year, month, fileName] = segments;
+  if (segments.length !== 3 || !year || !month || !fileName) {
+    return;
+  }
+  const rootReal = await resolveSafeUploadRoot(uploadDir, false);
+  if (rootReal === null) {
+    return;
+  }
+  let currentDir = rootReal;
+  for (const segment of [year, month]) {
+    const nextDir = await traverseSafeSubdir(rootReal, currentDir, segment).catch(() => null);
+    if (nextDir === null) {
+      return;
+    }
+    currentDir = nextDir;
+  }
+  const targetPath = join(currentDir, fileName);
+  const stat = await lstat(targetPath).catch(() => null);
+  if (!stat || stat.isSymbolicLink() || !stat.isFile() || stat.nlink > 1) {
+    return;
+  }
+  const targetReal = await realpath(targetPath).catch(() => null);
+  if (targetReal === null || !isStrictlyInsideDir(rootReal, targetReal)) {
+    return;
+  }
+  await unlink(targetReal).catch(() => {});
+}
+
+/**
  * 校验受控 `sourceRef` 指向的常规单硬链接文件是否存在且符合声明的输入模态（不将文件内容读入内存）。
  */
 export async function verifyCaptureUploadRef(

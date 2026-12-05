@@ -359,3 +359,30 @@
   - 真实 DeepSeek `/v1/responses` + `store: false` + `keyword` 端到端冒烟（「昨天喝奶茶花了多少？」）返回 200，精准触发 `list_transactions` 并准确回答 `¥18.00`。
 - **人工审核**：待推送并在 PR `#103` 逐项回复 `@Tarnishedtaffy` 与 `@ONFAIL`，并请契约维护方在 `#104` 确认。
 - **遗留问题**：`#104` 待契约维护方与受影响模块在 Issue 勾选确认后随 PR `#103` 冻结；`E:\2026gdufai-full-test` 如需实机体验本 PR 需待合入后拉取重建。
+
+### LOG-mianyoubiaoqing-20261205-01
+
+- **时间**：2026-12-05 11:54（+08:00）
+- **工具/模型**：Antigravity / Gemini
+- **模块 / 分支 / PR**：M1 / M2 / `fix/m1-upload-ownership` / 待建（关联 [#112](https://github.com/Tarnishedtaffy/2026gdufai/issues/112) P0-1）
+- **任务**：在全局审计（`#112`）后，修复 M1/M2 受控上传文件 `sourceRef` 缺少用户归属隔离的问题，阻断跨用户抽取、追问、挂账导入与小票读取越权。
+- **关键提示词**：
+  - 进行一次全局审计，我希望知道现有功能实现是否正常，是否还有未完全实现的功能？如仍有问题，提交一份issue
+  - 修掉吧
+- **代理做了什么**：
+  - **新增数据库迁移 `backend/src/db/migrations/005_capture_uploads.sql`**：创建 `capture_uploads`（`source_ref` 主键绑定 `user_id`、`modality`、`mime_type`、`byte_length`、`created_at`），并对从 v4 升级的既有账单中的受控 `uploads/%` 记录按最早入账时间自动回填归属。
+  - **M1 上传归属仓储与路由校验**：新增 `backend/src/modules/capture/uploads-repository.ts`（并在 `capture/index.ts` 导出）；在 `storage.ts` 新增 `deleteControlledUpload` 供归属入库失败时安全回滚盘面文件；在 `capture/routes.ts` 的 `POST /api/capture/uploads` 写入 `request.authUserId` 归属，在 `POST /api/capture/extract`（`draft` 与 `followup`）调用 AI 前强制校验 `isCaptureUploadOwnedByUser`。
+  - **M2 入库校验与小票读取纵深防御（`backend/src/modules/ledger/routes.ts`）**：在 `POST /api/transactions/import` 对受控格式 `sourceRef` 强制校验归属当前登录用户（未归属返 `400 INVALID_BATCH`）；在 `GET /api/transactions/:id/receipt` 增加归属核对，即使脏库存在他人 `source_ref` 仍返 `404 RECEIPT_NOT_FOUND`。
+  - **测试同步与专项回归**：更新 `db.test.ts`、`migration-loan-interest.test.ts`、`auth-multi-user.test.ts` 迁移版本断言至 5 及 `m1-m2-handoff.test.ts` 显式登记上传归属；新增 `backend/test/capture/upload-ownership.test.ts` 覆盖双用户 Cookie 跨账号盗用抽取/追问/导入/小票读取拦截与 v4→v5 历史账单自动回填。
+- **决策**：
+  - 严格保持契约 §2.10.1 规定的 `sourceRef` 线格式 `uploads/YYYY/MM/<uuid>.<ext>` 不变，通过数据库 `capture_uploads` 映射实现强归属与历史账单无缝兼容，无需修改前端或契约破坏性变更。
+  - M2 `import` 仅拦截符合受控格式（`isControlledSourceRef`）且不归属当前用户的 `sourceRef`，避免破坏使用非 UUID 占位路径的旧单元测试。
+- **验证**：
+  - `pnpm -r typecheck` 通过；
+  - `pnpm -r lint` 通过；
+  - `pnpm --filter @gduf/backend exec vitest run --maxWorkers=2`：42 文件 419 项通过（含 `upload-ownership.test.ts` 2 项）；
+  - `pnpm --filter frontend exec vitest run --maxWorkers=2`：32 文件 173 项通过；
+  - `VITE_USE_MOCK=false pnpm --filter frontend build`：189 modules 构建通过；
+  - `git diff --check` 无告警。
+- **人工审核**：待推送并提交 PR，已单列共享迁移与 M2 路由改动 `@Tarnishedtaffy`、`@Z_Wen`、`@ONFAIL` 复核（若与 PR #109 存在迁移编号 `005` 碰撞则按合并顺序协调）。
+- **遗留问题**：Issue `#112` 中其余 P0-2（前端登出/切号状态清理）与 P1/P2 事项待各模块负责人认领推进。

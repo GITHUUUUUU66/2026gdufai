@@ -3,7 +3,12 @@ import { AppError } from '../../shared/errors.ts';
 import { invalidBatch } from '../../shared/errors.ts';
 import { toShanghaiDate } from '../../shared/time.ts';
 import { isBudgetEmailEnabled, recalcBudgetsForCategory, recalcBudgetsForMonthAll } from '../budget/index.ts';
-import type { ReadCaptureUploadOutcome } from '../capture/index.ts';
+import {
+  findCaptureUploadOwner,
+  isCaptureUploadOwnedByUser,
+  isControlledSourceRef,
+  type ReadCaptureUploadOutcome
+} from '../capture/index.ts';
 import { processBatch } from './intake.ts';
 import { buildRecordingProgress, buildStats, type StatsDirection, type StatsDimension, type StatsOrder } from './stats.ts';
 import { listTransactions, type TransactionListQuery } from './transactions.ts';
@@ -110,6 +115,18 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
         `records[${mismatchIndex}].userId`
       );
     }
+    const unauthorizedSourceIndex = parsed.batch.records.findIndex(
+      (item) =>
+        item.sourceRef !== null &&
+        isControlledSourceRef(item.sourceRef) &&
+        !isCaptureUploadOwnedByUser(app.db, item.sourceRef, request.authUserId)
+    );
+    if (unauthorizedSourceIndex !== -1) {
+      throw invalidBatch(
+        `records[${unauthorizedSourceIndex}].sourceRef 不属于当前登录用户或未通过受控上传`,
+        `records[${unauthorizedSourceIndex}].sourceRef`
+      );
+    }
     // 所有认证方式统一为幂等键加 userId 前缀，避免 Cookie / Bearer 切换时重复入库。
     const batchForUser = {
       ...parsed.batch,
@@ -211,6 +228,10 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
     reply.header('Cache-Control', 'private, no-store');
     const row = findConfirmedReceipt(app.db, request.params.id, request.authUserId);
     if (!row) throw new AppError('TRANSACTION_NOT_FOUND', 404, '账单不存在', { field: 'id' });
+    const uploadOwner = row.sourceRef ? findCaptureUploadOwner(app.db, row.sourceRef) : null;
+    if (uploadOwner !== null && uploadOwner !== request.authUserId) {
+      throw new AppError('RECEIPT_NOT_FOUND', 404, '原始小票不可用', { field: 'receipt' });
+    }
     const image = row.sourceRef ? await options.readUpload(row.sourceRef).catch(() => null) : null;
     if (!image?.ok || image.modality !== 'image' || !receiptMimeTypes.has(image.mimeType)) {
       throw new AppError('RECEIPT_NOT_FOUND', 404, '原始小票不可用', { field: 'receipt' });

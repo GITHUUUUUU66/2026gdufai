@@ -43,6 +43,7 @@ export {
 } from './schema.ts';
 export { registerCaptureRoutes, type CaptureRoutesOptions } from './routes.ts';
 export {
+  deleteControlledUpload,
   readCaptureUpload,
   saveCaptureUpload,
   verifyCaptureUploadRef,
@@ -50,6 +51,12 @@ export {
   type SaveCaptureUploadInput,
   type VerifyCaptureUploadOutcome
 } from './storage.ts';
+export {
+  findCaptureUploadOwner,
+  isCaptureUploadOwnedByUser,
+  recordCaptureUpload,
+  type RecordCaptureUploadInput
+} from './uploads-repository.ts';
 export {
   CaptureProviderError,
   type AudioTranscriptionInput,

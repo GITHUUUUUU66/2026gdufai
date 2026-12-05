@@ -29,6 +29,7 @@ describe('数据库迁移与种子', () => {
       'users',
       'auth_accounts',
       'auth_sessions',
+      'capture_uploads',
       'categories',
       'user_category_rules',
       'transactions',
