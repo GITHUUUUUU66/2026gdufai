@@ -62,7 +62,7 @@ function onFileChange(ev: Event): void {
 function onRecorded(file: File): void {
   micOpen.value = false;
   const error = validateAttachment(file);
-  if (error !== null) { attachError.value = error; return; }
+  if (error !== null) { attachFile(null); attachError.value = error; return; }
   attachError.value = '';
   emit('submitAttachment', file, props.modelValue);
   if (props.modelValue.trim()) emit('update:modelValue', '');

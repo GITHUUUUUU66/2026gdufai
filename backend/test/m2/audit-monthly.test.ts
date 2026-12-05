@@ -405,6 +405,11 @@ describe('审计查询月份边界（P3 索引优化后语义不变）', () => {
         ['2026-10', 1000],
         ['2026-12', 4000]
       ]);
+
+      // direction 与类别 kind 不一致（如支出挂载收入类）及未分类记录不得计入有效审计月份或笔数
+      insertTxInto(edgeDb, { id: 'edge_mismatch', date: '2026-09-10', direction: 'expense', amountCents: 9999, categoryId: 9 });
+      expect(listMonthsWithData(edgeDb, USER, '2026-12')).toEqual(['2026-11', '2026-10']);
+      expect(countMonthTransactions(edgeDb, USER, '2026-09')).toBe(0);
     } finally {
       edgeDb.close();
     }

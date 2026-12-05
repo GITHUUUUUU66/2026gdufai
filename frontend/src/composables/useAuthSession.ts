@@ -1,9 +1,5 @@
 import { computed, ref } from 'vue';
-import {
-  getAuthStatus, listAuthSessions, loginWithPasswordApi, logoutSessionApi,
-  registerAccountApi, revokeAuthSession, revokeOtherAuthSessions,
-  type AuthLoginResponse, type AuthSessionItem, type AuthStatusResponse, type AuthUser,
-} from '../api/auth';
+import { getAuthStatus, listAuthSessions, loginWithPasswordApi, logoutSessionApi, registerAccountApi, revokeAuthSession, revokeOtherAuthSessions, type AuthLoginResponse, type AuthSessionItem, type AuthStatusResponse, type AuthUser } from '../api/auth';
 import { getAccessToken, hasAccessToken, setAccessToken } from '../api/access-token';
 import { getCategories } from '../api/index';
 import { getDemoUserId, isMockEnabled } from '../api/request';
@@ -26,10 +22,10 @@ const sessionId = ref<string | null>(null);
 const sessions = ref<AuthSessionItem[]>([]);
 const displayName = ref(isMockEnabled() ? '演示访客' : '未登录');
 const statusHint = ref('');
-let inflightBootstrap: Promise<void> | null = null;
+let inflightBootstrap: Promise<void> | null = null; let authSeq = 0;
 
 function applyCookieSession(res: AuthLoginResponse): void {
-  setAccessToken('');
+  setAccessToken(''); authSeq += 1;
   authenticated.value = true; authRequired.value = true; ready.value = true;
   authMode.value = 'cookie'; user.value = res.user; sessionId.value = res.sessionId;
   displayName.value = res.user.nickname || res.user.username;
@@ -57,8 +53,7 @@ function applyStatusResponse(res: AuthStatusResponse): void {
 
 /** 重置认证会话态（供单元测试隔离调用）。 */
 export function resetAuthSessionForTest(): void {
-  setAccessToken('');
-  inflightBootstrap = null;
+  setAccessToken(''); authSeq += 1; inflightBootstrap = null;
   const gate = initialGate();
   modalOpen.value = false;
   activeTab.value = isMockEnabled() ? 'demo' : gate ? 'login' : 'token';
@@ -96,7 +91,7 @@ export function useAuthSession() {
   function closeLogin(): void { if (!gateLocked.value) { modalOpen.value = false; statusHint.value = ''; } }
 
   function markSessionExpired(hint = '登录会话已失效，请重新登录。'): void {
-    authenticated.value = false; authMode.value = 'guest'; user.value = null; sessionId.value = null;
+    authSeq += 1; authenticated.value = false; authMode.value = 'guest'; user.value = null; sessionId.value = null;
     sessions.value = []; displayName.value = '未登录';
     openLogin(authRequired.value ? 'login' : 'token', hint);
   }
@@ -104,14 +99,12 @@ export function useAuthSession() {
   async function bootstrap(): Promise<void> {
     if (isMock.value) { ready.value = true; authRequired.value = false; return; }
     if (inflightBootstrap) return inflightBootstrap;
-    inflightBootstrap = getAuthStatus()
-      .then(applyStatusResponse)
-      .catch((err: unknown) => {
-        statusHint.value = err instanceof Error ? err.message : '无法连接认证服务，请稍后重试。';
-        if (authRequired.value) modalOpen.value = true;
-      })
-      .finally(() => { ready.value = true; inflightBootstrap = null; });
-    return inflightBootstrap;
+    const seq = authSeq;
+    const req = getAuthStatus().then((res) => { if (seq === authSeq) applyStatusResponse(res); })
+      .catch((err: unknown) => { if (seq !== authSeq) return; statusHint.value = err instanceof Error ? err.message : '无法连接认证服务，请稍后重试。'; if (authRequired.value) modalOpen.value = true; })
+      .finally(() => { if (seq === authSeq) ready.value = true; if (inflightBootstrap === req) inflightBootstrap = null; });
+    inflightBootstrap = req;
+    return req;
   }
 
   async function loginWithPassword(username: string, password: string): Promise<{ ok: boolean; error?: string }> {
@@ -127,32 +120,36 @@ export function useAuthSession() {
   async function loginWithToken(rawToken: string): Promise<{ ok: boolean; error?: string }> {
     const trimmed = rawToken.trim();
     if (!trimmed) return { ok: false, error: '请输入部署者提供的访问令牌，或使用免密直连。' };
+    authSeq += 1;
     try {
       // Cookie 会话优先于 Bearer；切换令牌前必须先注销，否则错误令牌会被旧 Cookie 放行。
-      if (!isMock.value && authMode.value === 'cookie') {
-        await logoutSessionApi();
-      }
+      if (!isMock.value && authMode.value === 'cookie') await logoutSessionApi();
       setAccessToken(trimmed);
       if (!isMock.value) await getCategories();
       authenticated.value = true; authMode.value = 'token'; ready.value = true;
-      user.value = null; sessionId.value = null; displayName.value = '服务令牌会话';
+      user.value = null; sessionId.value = null; sessions.value = []; displayName.value = '服务令牌会话';
       statusHint.value = ''; modalOpen.value = false;
       return { ok: true };
     } catch (err: unknown) {
-      setAccessToken(''); authenticated.value = false; authMode.value = 'guest';
+      setAccessToken(''); authenticated.value = false; authMode.value = 'guest'; user.value = null; sessionId.value = null; sessions.value = []; displayName.value = '未登录';
       return { ok: false, error: err instanceof Error ? err.message : '访问令牌校验失败，请核对。' };
     }
   }
 
   async function connectWithoutToken(): Promise<{ ok: boolean; error?: string }> {
+    authSeq += 1;
     try {
+      if (!isMock.value && authMode.value === 'cookie') await logoutSessionApi().catch(() => {});
       setAccessToken('');
       if (!isMock.value) await getCategories();
       authenticated.value = true; authMode.value = 'token'; ready.value = true;
-      displayName.value = isMock.value ? '演示直连' : '免密直连会话';
+      user.value = null; sessionId.value = null; sessions.value = []; displayName.value = isMock.value ? '演示直连' : '免密直连会话';
       statusHint.value = ''; modalOpen.value = false;
       return { ok: true };
-    } catch (err: unknown) { return { ok: false, error: err instanceof Error ? err.message : '当前服务启用了访问鉴权，请先登录。' }; }
+    } catch (err: unknown) {
+      if (!isMock.value) { authenticated.value = false; authMode.value = 'guest'; user.value = null; sessionId.value = null; sessions.value = []; displayName.value = '未登录'; }
+      return { ok: false, error: err instanceof Error ? err.message : '当前服务启用了访问鉴权，请先登录。' };
+    }
   }
 
   function loginAsDemo(nickname: string): { ok: boolean; error?: string } {
@@ -164,7 +161,10 @@ export function useAuthSession() {
   }
 
   async function loadSessions(): Promise<void> {
-    if (!isMock.value && authMode.value === 'cookie') sessions.value = await listAuthSessions();
+    if (isMock.value || authMode.value !== 'cookie') return;
+    const seq = authSeq;
+    const list = await listAuthSessions();
+    if (seq === authSeq && authMode.value === 'cookie') sessions.value = list;
   }
 
   async function revokeSession(id: string): Promise<void> {
@@ -180,7 +180,7 @@ export function useAuthSession() {
   }
 
   async function logout(): Promise<void> {
-    const wasCookie = authMode.value === 'cookie';
+    authSeq += 1; const wasCookie = authMode.value === 'cookie';
     setAccessToken('');
     if (!isMock.value && wasCookie) await logoutSessionApi().catch(() => {});
     authenticated.value = false; authMode.value = 'guest'; user.value = null; sessionId.value = null; sessions.value = [];

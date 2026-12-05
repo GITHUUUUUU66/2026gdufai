@@ -440,3 +440,37 @@
   - 隔离本地全栈服务（端口 `3099`）真机浏览器 E2E 回归复测（桌面端与 `390x844` 移动端）：两个 `<dialog>` 均进入 Top Layer 居中且编辑/作废/返回核对可正常点击、移动端编辑弹窗位于视口内（`y=185.33`）、底部安全留白充足（间距 > 28px）、`/stats` KPI 不折行、审计切当月客户端拦截（0 次 422）、`/budget` 展示「告警阈值」、首页窄屏顶栏自适应无横向溢出、全程 0 console error 与 0 非预期 4xx/5xx。
 - **人工审核**：待推送并创建 PR，已单列跨模块改动说明并 `@Tarnishedtaffy` 复核。
 - **遗留问题**：Issue `#134` 第三节所列产品/契约确认项待团队评审后跟进；另因真机复测写入了 2026-08/09/10 三条基线（未覆盖 2026-11 月份，距 2026-12 近 3 个自然月内仅 2 笔未满 3 笔），`星河盛宴` 单笔异常展示主要由单元测试覆盖（真机端后续可补充 11 月基线或更多历史月样本复验）。
+
+### LOG-mianyoubiaoqing-20261205-04
+
+- **时间**：2026-12-05 20:42（+08:00）
+- **工具/模型**：Antigravity / Gemini
+- **模块 / 分支 / PR**：前端 / M2 异常审计 / `fix/audit-r3-races-and-boundaries` / 待建（关联 [#134](https://github.com/Tarnishedtaffy/2026gdufai/issues/134)）
+- **任务**：同步 `main@c24eb3a`（PR `#135`–`#142`）完成第三轮全量静态 + 真机浏览器审计，向 Issue `#134` 追加进度与新发现汇总评论，并修复全部可本轮闭环的 P1/P2 状态竞态、审计口径与边界缺陷。
+- **关键提示词**：
+  - 再审一遍
+  - 更新issue并尝试修复
+- **代理做了什么**：
+  - **更新 Issue [#134](https://github.com/Tarnishedtaffy/2026gdufai/issues/134#issuecomment-7438067951)**：记录第三轮真机全链路实测结果（含 3 个连续自然月基线真实触发 `单笔异常` 徽章与 `2026-11` `ok` 态月度审计卡片、以及 `#136`–`#142` 验证情况），并区分本轮自修项、契约/外围文档滞后项与产品决策项。
+  - **P1 状态竞态与审计口径修复**：
+    - `frontend/src/composables/useCategories.ts`：引入 `generation` 代数校验与 `force` 重发支持，解决切号/切令牌时在途旧请求回写缓存或破坏 `inflight` 锁问题；
+    - `frontend/src/composables/useCaptureFlow.ts` + `frontend/src/views/CaptureView.vue` + `frontend/src/App.vue`：引入 `confirmedPatches` 投影、`voidedIds` 共享状态与 `sessionGeneration`，解决同批追问 `update()`/`confirm()` 回滚已修改的已入库行、`submitting` 阶段切号带出旧回执、切路由丢失作废态、作废不刷新 `RecordingTree` 及 `acceptDrafts` 未清空 `formError` 等问题，同时保留同用户匿名 `anon` → `auth:token` 令牌修复重试流程；
+    - `frontend/src/components/chat/ChatInlineDraftCard.vue`：将全局 `duplicateCheck`/`duplicateNotice` 拆分为按 `row.recordId` 独立维护，修改字段或点击「设为此刻」自动清除旧重复提醒并隐藏重复态下的主「确认入库」按钮，阻断多行并发竞态与改字段绕过查重；
+    - `backend/src/modules/audit/repository.ts` + `frontend/src/mock/audit.ts`：`listMonthsWithData` 与 `countMonthTransactions` 补齐 `JOIN categories` + `t.direction = c.kind`，`mockMonthlyAudit` 先校验 `CATEGORY_KIND` 再计入 `totals`，严格对齐契约 §2.15.5 #1。
+  - **P2 边界修复**：
+    - `frontend/src/utils/attachment.ts`、`ChatComposer.vue`、`CaptureAttachmentEntry.vue`：补 0 字节文件前置拦截、录音校验失败清理旧 `selectedFile`、演示上传重置 `fileInput.value`；
+    - `frontend/src/mock/refund.ts` & `import.ts`：共享 `nextMockTransactionId()`，消除同毫秒退款/超额衍生记录碰撞；
+    - `frontend/src/composables/useAssistantChat.ts`：`mergeCaptionIntoDrafts` 增加重复说明幂等判断；
+    - `frontend/src/composables/useAuthSession.ts`：引入 `authSeq` 防 `bootstrap()`/`loadSessions()` 过期回写，清理 `loginWithToken` 失败与 `connectWithoutToken` 的旧 Cookie 用户残留；
+    - `frontend/src/views/BudgetView.vue`：`usagePercent()` 增加 `amountCents <= 0` 除零保护。
+  - **回归测试**：`backend/test/m2/audit-monthly.test.ts` 新增错位方向过滤用例；`frontend/app-attachment-validation.test.ts` 新增 0 字节拦截用例；新增 `frontend/app-audit-r3-fixes.test.ts`（4 组回归用例）。
+- **决策**：
+  - `docs/contracts/module2-interface-v1.md`（§2.15.5 #10 收入归零豁免、§2.3 游标 `occurred_at|id` 等）及 `README.md`/`FRONTEND_GUIDE.md` 文档滞后与禁用词按分工留待 Issue `#134` 由契约与文档维护方确认同步，本 PR 不跨越契约修改。
+- **验证**：
+  - `pnpm -r typecheck` 通过；
+  - `pnpm -r lint` 通过；
+  - `pnpm --filter @gduf/backend exec vitest run --maxWorkers=2`：45 文件 456 项通过；
+  - `pnpm --filter frontend exec vitest run --maxWorkers=2`：37 文件 203 项通过（含 `bugtest.test.ts` 单文件 `<= 200` 行静态扫描）；
+  - `VITE_USE_MOCK=false pnpm --filter frontend build`：192 modules 构建通过。
+- **人工审核**：待推送并创建 PR，已单列跨模块改动说明并 `@Tarnishedtaffy` 复核。
+- **遗留问题**：Issue `#134` 第二条 B/C 节所列文档同步与产品/契约确认项待团队评审推进。

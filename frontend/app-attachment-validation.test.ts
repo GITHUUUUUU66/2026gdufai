@@ -11,7 +11,8 @@ function fakeFile(name: string, type: string, size: number): File {
   return file;
 }
 
-it('图片超过 10MB、音频超过 15MB 或类型不支持时给出可读错误', () => {
+it('图片超过 10MB、音频超过 15MB、0 字节空文件或类型不支持时给出可读错误', () => {
+  expect(validateAttachment(fakeFile('empty.png', 'image/png', 0))).toBe('文件为空，请选择非空图片或音频');
   expect(validateAttachment(fakeFile('ok.png', 'image/png', MAX_IMAGE_BYTES))).toBeNull();
   expect(validateAttachment(fakeFile('big.jpg', 'image/jpeg', MAX_IMAGE_BYTES + 1))).toBe('图片不能超过 10MB');
   expect(validateAttachment(fakeFile('ok.wav', 'audio/wav', MAX_AUDIO_BYTES))).toBeNull();

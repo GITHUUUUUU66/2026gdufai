@@ -6,11 +6,14 @@ const cachedCategories = ref<CategoryItem[]>([]);
 const loading = ref(false);
 const error = ref<string | null>(null);
 let inflight: Promise<void> | null = null;
+let generation = 0;
 
-/** 清空全局类别缓存（用于切换登录账号时避免读取前序会话缓存）。 */
+/** 清空全局类别缓存（用于切换登录账号时避免读取前序会话缓存，同时丢弃过期在途响应）。 */
 export function resetCategories(): void {
+  generation += 1;
   cachedCategories.value = [];
   error.value = null;
+  loading.value = false;
   inflight = null;
 }
 
@@ -22,23 +25,28 @@ export function useCategories() {
     if (!force && cachedCategories.value.length > 0) {
       return;
     }
-    if (inflight) {
+    if (!force && inflight) {
       return inflight;
     }
+    if (force) {
+      generation += 1;
+    }
+    const reqGen = generation;
     loading.value = true;
     error.value = null;
-    inflight = getCategories()
+    const req = getCategories()
       .then((list) => {
-        cachedCategories.value = list;
+        if (reqGen === generation) cachedCategories.value = list;
       })
       .catch((err: unknown) => {
-        error.value = err instanceof Error ? err.message : '加载类别失败';
+        if (reqGen === generation) error.value = err instanceof Error ? err.message : '加载类别失败';
       })
       .finally(() => {
-        loading.value = false;
-        inflight = null;
+        if (reqGen === generation) loading.value = false;
+        if (inflight === req) inflight = null;
       });
-    return inflight;
+    inflight = req;
+    return req;
   }
 
   return {

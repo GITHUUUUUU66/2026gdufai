@@ -28,14 +28,15 @@ const localRows = reactive<InlineDraftItemState[]>([]);
 const rows = computed(() => props.states ?? localRows);
 const hasPending = computed(() => rows.value.some(r => r.result?.status !== 'confirmed' && r.result?.status !== 'duplicate'));
 const editTarget = ref<{ idx: number; tx: TransactionItem } | null>(null);
-const duplicateNotice = ref<{ idx: number; match: TransactionItem | null } | null>(null);
-let duplicateCheck: AbortController | undefined;
-onBeforeUnmount(() => duplicateCheck?.abort());
+const duplicateNotices = reactive<Record<string, { match: TransactionItem | null }>>({});
+const duplicateChecks = new Map<string, AbortController>();
+onBeforeUnmount(() => { for (const ctrl of duplicateChecks.values()) ctrl.abort(); duplicateChecks.clear(); });
 
 watch(() => [props.states, props.drafts, props.messageId] as const, ([ext, list, msgId]) => {
   if (!ext) localRows.splice(0, localRows.length, ...createInlineDraftStates(msgId ?? 'local', list));
 }, { immediate: true });
 
+const clearDuplicate = (recordId: string) => { delete duplicateNotices[recordId]; };
 const syncUntouchedTimes = () => {
   const nowStr = deviceDateTimeLocal();
   for (const r of rows.value) {
@@ -49,6 +50,7 @@ function fillNow(row: InlineDraftItemState): void {
   row.occurredAt = deviceDateTimeLocal();
   row.occurredAtTouched = true;
   row.error = null;
+  clearDuplicate(row.recordId);
 }
 
 async function confirmOne(idx: number, acceptPossibleDuplicate = false): Promise<void> {
@@ -60,22 +62,23 @@ async function confirmOne(idx: number, acceptPossibleDuplicate = false): Promise
   row.saving = true;
   try {
     if (!acceptPossibleDuplicate) {
+      duplicateChecks.get(row.recordId)?.abort();
       const controller = new AbortController();
-      duplicateCheck = controller;
+      duplicateChecks.set(row.recordId, controller);
       try {
         const draft = toPendingCaptureDrafts([row])[0];
         const match = draft ? await findPossibleDuplicate([draft], controller.signal) : null;
         if (controller.signal.aborted) return;
-        if (match) { duplicateNotice.value = { idx, match }; return; }
+        if (match) { duplicateNotices[row.recordId] = { match }; return; }
       } catch {
         if (controller.signal.aborted) return;
-        duplicateNotice.value = { idx, match: null };
+        duplicateNotices[row.recordId] = { match: null };
         return;
       } finally {
-        if (duplicateCheck === controller) duplicateCheck = undefined;
+        if (duplicateChecks.get(row.recordId) === controller) duplicateChecks.delete(row.recordId);
       }
     }
-    duplicateNotice.value = null;
+    clearDuplicate(row.recordId);
     const first = (await importBatch(built.batch)).results[0];
     if (!first) throw new Error('未返回入库回执。');
     row.result = first;
@@ -124,27 +127,27 @@ function goCapturePage(): void {
       </div>
       <template v-else>
         <div class="draft-grid">
-          <label><span>金额(元)</span><input v-model="row.amount" inputmode="decimal" placeholder="20.00" /></label>
+          <label><span>金额(元)</span><input v-model="row.amount" inputmode="decimal" placeholder="20.00" @input="clearDuplicate(row.recordId)" /></label>
           <label><span>方向</span>
-            <select v-model="row.direction"><option :value="null">未知</option><option value="expense">支出</option><option value="income">收入</option></select>
+            <select v-model="row.direction" @change="clearDuplicate(row.recordId)"><option :value="null">未知</option><option value="expense">支出</option><option value="income">收入</option></select>
           </label>
-          <label><span>商户</span><input v-model="row.merchant" placeholder="商户名称" /></label>
+          <label><span>商户</span><input v-model="row.merchant" placeholder="商户名称" @input="clearDuplicate(row.recordId)" /></label>
           <label>
             <span class="time-label">时间 <button type="button" class="now-btn" @click="fillNow(row)">设为此刻</button></span>
-            <input v-model="row.occurredAt" type="datetime-local" @input="row.occurredAtTouched = true" @change="row.occurredAtTouched = true" />
+            <input v-model="row.occurredAt" type="datetime-local" @input="row.occurredAtTouched = true; clearDuplicate(row.recordId)" @change="row.occurredAtTouched = true; clearDuplicate(row.recordId)" />
           </label>
-          <label class="span-2"><span>备注/原文</span><input v-model="row.rawText" /></label>
+          <label class="span-2"><span>备注/原文</span><input v-model="row.rawText" @input="clearDuplicate(row.recordId)" /></label>
         </div>
-        <div v-if="duplicateNotice && duplicateNotice.idx === idx" class="draft-dup" role="alert">
-          <p v-if="duplicateNotice.match">这笔可能已入账：{{ duplicateNotice.match.merchant || duplicateNotice.match.rawText }} · {{ formatCents(duplicateNotice.match.amountCents) }}。请核对后再入库。</p>
+        <div v-if="duplicateNotices[row.recordId]" class="draft-dup" role="alert">
+          <p v-if="duplicateNotices[row.recordId]!.match">这笔可能已入账：{{ duplicateNotices[row.recordId]!.match!.merchant || duplicateNotices[row.recordId]!.match!.rawText }} · {{ formatCents(duplicateNotices[row.recordId]!.match!.amountCents) }}。请核对后再入库。</p>
           <p v-else>暂时无法核对重复账单，请先检查账单列表或仍然入库。</p>
           <div class="dup-actions">
-            <button type="button" class="mini-btn" @click="duplicateNotice = null">返回核对</button>
+            <button type="button" class="mini-btn" @click="clearDuplicate(row.recordId)">返回核对</button>
             <button type="button" class="mini-btn" @click="confirmOne(idx, true)">仍然入库</button>
           </div>
         </div>
         <p v-if="row.error" class="draft-err" role="alert">{{ row.error }}</p>
-        <div class="draft-actions">
+        <div v-if="!duplicateNotices[row.recordId]" class="draft-actions">
           <button type="button" class="confirm-btn" :disabled="row.saving" @click="confirmOne(idx)">{{ row.saving ? '入库中…' : '确认入库' }}</button>
         </div>
       </template>

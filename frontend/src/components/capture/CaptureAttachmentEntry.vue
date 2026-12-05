@@ -8,6 +8,7 @@ import CaptureMicrophone from './CaptureMicrophone.vue';
 defineProps<{ disabled?: boolean }>();
 const emit = defineEmits<{ drafts: [drafts: CaptureDraft[]] }>();
 
+const fileInput = ref<HTMLInputElement | null>(null);
 const selected = ref<File | null>(null);
 const micBusy = ref(false);
 const error = ref('');
@@ -32,6 +33,7 @@ function generateMockDraft(): void {
   if (!selected.value || micBusy.value) return;
   emit('drafts', [createMockAttachmentDraft(selected.value)]);
   selected.value = null;
+  if (fileInput.value) fileInput.value.value = '';
   error.value = '';
 }
 </script>
@@ -40,7 +42,7 @@ function generateMockDraft(): void {
   <section class="attachment-entry" aria-labelledby="attachment-title">
     <h2 id="attachment-title">图片 / 语音记账（演示解析）</h2>
     <label for="cap-file">选择图片或语音文件</label>
-    <input id="cap-file" type="file" accept="image/*,audio/*" :disabled="disabled || micBusy" @change="selectFiles" />
+    <input id="cap-file" ref="fileInput" type="file" accept="image/*,audio/*" :disabled="disabled || micBusy" @change="selectFiles" />
     <CaptureMicrophone :disabled="Boolean(disabled)" @working="micBusy = $event" @recorded="onRecorded" />
     <p v-if="selected" role="status">已选择：{{ selected.name }}（点击下方生成可编辑草稿）</p>
     <p v-if="error" class="error-msg" role="alert">{{ error }}</p>

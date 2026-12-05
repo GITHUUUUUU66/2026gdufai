@@ -40,13 +40,15 @@ function nextMonthStart(month: string): string {
 export function listMonthsWithData(db: Db, userId: string, beforeMonth: string): string[] {
   const rows = db
     .prepare(
-      `SELECT DISTINCT substr(occurred_date, 1, 7) AS month
-         FROM transactions
-        WHERE user_id = ?
-          AND status = 'confirmed'
-          AND entry_type = 'normal'
-          AND direction IN ('expense', 'income')
-          AND occurred_date < ?
+      `SELECT DISTINCT substr(t.occurred_date, 1, 7) AS month
+         FROM transactions t
+         JOIN categories c ON c.id = t.category_id
+        WHERE t.user_id = ?
+          AND t.status = 'confirmed'
+          AND t.entry_type = 'normal'
+          AND t.direction IN ('expense', 'income')
+          AND t.direction = c.kind
+          AND t.occurred_date < ?
         ORDER BY month DESC`
     )
     .all(userId, monthStart(beforeMonth)) as Array<{ month: string }>;
@@ -58,13 +60,15 @@ export function countMonthTransactions(db: Db, userId: string, month: string): n
   const row = db
     .prepare(
       `SELECT COUNT(*) AS total
-         FROM transactions
-        WHERE user_id = ?
-          AND status = 'confirmed'
-          AND entry_type = 'normal'
-          AND direction IN ('expense', 'income')
-          AND occurred_date >= ?
-          AND occurred_date < ?`
+         FROM transactions t
+         JOIN categories c ON c.id = t.category_id
+        WHERE t.user_id = ?
+          AND t.status = 'confirmed'
+          AND t.entry_type = 'normal'
+          AND t.direction IN ('expense', 'income')
+          AND t.direction = c.kind
+          AND t.occurred_date >= ?
+          AND t.occurred_date < ?`
     )
     .get(userId, monthStart(month), nextMonthStart(month)) as { total: number };
   return row.total;

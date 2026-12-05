@@ -11,6 +11,14 @@ import { yuanToCents } from '../utils/money';
 import { MOCK_CATEGORIES } from './data';
 import { appendMockTransaction, getMockTransactions } from './db';
 
+// 统一单调递增序列，保证普通入站、退款及超额衍生记录在同毫秒内也不撞 ID。
+let mockTransactionSequence = 0;
+
+export function nextMockTransactionId(suffix = ''): string {
+  mockTransactionSequence += 1;
+  return `tx-mock-${Date.now()}-${mockTransactionSequence}${suffix}`;
+}
+
 /** 已确认结果按幂等键缓存，重发返回 duplicate（普通与退款共用）。 */
 export const confirmedByIdempotencyKey = new Map<string, ImportResultItem>();
 /** 追问轮次按幂等键维护：退款首轮追问原单，次轮兜底中性。 */
@@ -40,7 +48,7 @@ function persistNeutralRefund(
   feedback: FeedbackItem[],
   matchedTransactionId: string | null
 ): ImportResultItem {
-  const txId = `tx-mock-${Date.now()}`;
+  const txId = nextMockTransactionId();
   appendMockTransaction({
     id: txId,
     direction: 'income',
@@ -129,7 +137,7 @@ export function evaluateRefund(record: ImportRecord, amount: number, occurredAt:
     original.status = 'void';
     feedback.push({ field: 'originalTransactionId', code: 'REFUND_EXCESS_AS_INCOME', severity: 'warning' });
     appendMockTransaction({
-      id: `tx-mock-${Date.now()}-excess`,
+      id: nextMockTransactionId('-excess'),
       direction: 'income',
       amountCents: diff,
       merchant: record.merchant,

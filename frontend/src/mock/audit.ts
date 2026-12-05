@@ -70,17 +70,16 @@ export function mockMonthlyAudit(monthRaw?: string | null, now: Date = new Date(
   const byCategory = new Map<number, Map<string, number>>();
   const monthSet = new Set<string>();
   for (const tx of valid) {
+    const categoryId = tx.category!.id;
+    if (CATEGORY_KIND.get(categoryId) !== tx.direction) continue;
     const key = tx.occurredDate.slice(0, 7);
     const bucket = totals.get(key) ?? { expense: 0, income: 0 };
     bucket[tx.direction] += tx.amountCents;
     totals.set(key, bucket);
-    const categoryId = tx.category!.id;
-    if (CATEGORY_KIND.get(categoryId) === tx.direction) {
-      const perMonth = byCategory.get(categoryId) ?? new Map<string, number>();
-      perMonth.set(key, (perMonth.get(key) ?? 0) + tx.amountCents);
-      byCategory.set(categoryId, perMonth);
-      monthSet.add(key);
-    }
+    const perMonth = byCategory.get(categoryId) ?? new Map<string, number>();
+    perMonth.set(key, (perMonth.get(key) ?? 0) + tx.amountCents);
+    byCategory.set(categoryId, perMonth);
+    monthSet.add(key);
   }
 
   const available = [...monthSet].filter(key => key < month).sort();

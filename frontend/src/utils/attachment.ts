@@ -49,6 +49,9 @@ export function validateAttachment(file: File): string | null {
   if (kind === undefined) {
     return UNSUPPORTED;
   }
+  if (file.size <= 0) {
+    return '文件为空，请选择非空图片或音频';
+  }
   if (kind === 'image' && file.size > MAX_IMAGE_BYTES) {
     return '图片不能超过 10MB';
   }

@@ -41,8 +41,9 @@ const isHome = computed(() => route.path === '/');
 const hideFloatWindow = computed(() => route.path === '/');
 const keepAuthMounted = computed(() => !auth.isMock.value && route.meta.requiresApi !== false);
 
-watch(() => auth.accountIdentity.value, () => {
-  resetCaptureForAccountSwitch();
+watch(() => auth.accountIdentity.value, (next, prev) => {
+  const sameUserTokenUnlock = Boolean(prev?.startsWith('anon:') && next.startsWith('auth:token:') && prev.split(':')[2] === next.split(':')[2]);
+  if (!sameUserTokenUnlock) resetCaptureForAccountSwitch();
   resetCategories();
   assistantChat.resetAll();
 });

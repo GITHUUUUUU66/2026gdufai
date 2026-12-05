@@ -57,7 +57,8 @@ export const buildChatHistory = (list: readonly AssistantMessage[]): AssistantCh
 export function mergeCaptionIntoDrafts(drafts: CaptureDraft[], caption: string): CaptureDraft[] {
   const note = caption.trim();
   if (!note) return drafts;
-  return drafts.map(draft => ({ ...draft, rawText: `${draft.rawText}\n补充说明：${note}` }));
+  const suffix = `补充说明：${note}`;
+  return drafts.map(draft => (draft.rawText.includes(suffix) ? draft : { ...draft, rawText: `${draft.rawText}\n${suffix}` }));
 }
 
 export function createAssistantChat(

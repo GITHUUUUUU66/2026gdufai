@@ -30,6 +30,7 @@ const sortedBudgets = computed(() =>
 
 /** 按分精确计算并向下取整，避免 79.99% 四舍五入成 80% 而状态仍显示“正常”。 */
 function usagePercent(budget: BudgetItem): number {
+  if (budget.amountCents <= 0) return 0;
   return Math.min(100, Math.floor((budget.spentCents / budget.amountCents) * 100));
 }
 

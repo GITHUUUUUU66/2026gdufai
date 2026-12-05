@@ -15,15 +15,8 @@ import {
   evaluateRefund,
   findCategoryByNameAndKind,
   followupRoundByKey,
+  nextMockTransactionId,
 } from './refund';
-
-// 同毫秒内连续确认时追加单调序号，避免仅靠时间戳生成重复账单号。
-let mockTransactionSequence = 0;
-
-function nextMockTransactionId(): string {
-  mockTransactionSequence += 1;
-  return `tx-mock-${Date.now()}-${mockTransactionSequence}`;
-}
 
 function inferCategory(record: ImportRecord, dir: Direction): CategoryItem {
   const text = `${record.merchant ?? ''} ${record.rawText}`;

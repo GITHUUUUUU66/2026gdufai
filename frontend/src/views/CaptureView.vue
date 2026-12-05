@@ -15,11 +15,11 @@ import CaptureConfirmDialogs from '../components/capture/CaptureConfirmDialogs.v
 import CaptureDraftCard from '../components/capture/CaptureDraftCard.vue';
 import CaptureRecognizer from '../components/capture/CaptureRecognizer.vue';
 import RecordingTree from '../components/capture/RecordingTree.vue';
-import { applyConfirmedEditToSnapshot, buildConfirmedEditTx, createSampleDrafts, draftFromRecord, withDefaultDeviceOccurredAt } from '../components/capture/capture-form';
+import { buildConfirmedEditTx, createSampleDrafts, draftFromRecord, withDefaultDeviceOccurredAt } from '../components/capture/capture-form';
 import { usePossibleDuplicateReview } from '../components/capture/possibleDuplicate';
 import TransactionEditDialog from '../components/transactions/TransactionEditDialog.vue';
 
-const { snapshot, inputError, canPrepare, prepare, update, confirm, discard } = useCaptureFlow();
+const { snapshot, inputError, canPrepare, voidedIds, prepare, update, confirm, discard, patchConfirmed, markVoided } = useCaptureFlow();
 const { checkingDuplicates, duplicateNotice, reviewThenConfirm } = usePossibleDuplicateReview(snapshot, confirm);
 const { categories, loadCategories } = useCategories();
 const router = inject(routerKey, null);
@@ -31,7 +31,6 @@ const direction = ref<CaptureDraft['direction']>(null); const formError = ref<st
 const invalidRows = ref<Record<string, string>>({}); const activeFollowupId = ref<string | null>(null);
 const discardRequested = ref(false); const discardAcknowledged = ref(false);
 const editingConfirmed = ref<{ recordId: string; tx: TransactionItem } | null>(null);
-const voidedIds = ref<ReadonlySet<string>>(new Set());
 let parseAbort: AbortController | undefined;
 const recognizingFollowup = computed(() => activeFollowupId.value !== null);
 const busy = computed(() => snapshot.value.phase === 'submitting');
@@ -39,7 +38,8 @@ const retrying = computed(() => snapshot.value.phase === 'retry');
 const pendingCount = computed(() => snapshot.value.records.filter(r => !r.result || r.result.status === 'pending_followup').length);
 const recordedBatchId = computed(() => {
   const { phase, batchId, records } = snapshot.value;
-  return (phase === 'complete' || phase === 'pending_followup') && records.some(r => r.result?.status === 'confirmed' || r.result?.status === 'duplicate') ? batchId : null;
+  if ((phase !== 'complete' && phase !== 'pending_followup') || !records.some(r => r.result?.status === 'confirmed' || r.result?.status === 'duplicate')) return null;
+  return voidedIds.value.size > 0 ? `${batchId ?? 'batch'}:void:${voidedIds.value.size}` : batchId;
 });
 const isMock = isMockEnabled();
 const syncUntouchedTime = () => { if (!occurredAtTouched.value) occurredAtInput.value = deviceDateTimeLocal(); };
@@ -75,7 +75,7 @@ function prepareManual(): Promise<void> | void {
   if (time.error) { formError.value = time.error; return; }
   acceptDrafts([{ amount: centsToYuanNumber(cents), merchant: merchantInput.value.trim() || null, occurredAt: time.value, direction: direction.value, confidence: null, rawText: rawText.value, modality: 'text', sourceRef: null }]);
 }
-function acceptDrafts(drafts: CaptureDraft[]): void { if (prepare(withDefaultDeviceOccurredAt(drafts))) { invalidRows.value = {}; showEntry.value = false; } }
+function acceptDrafts(drafts: CaptureDraft[]): void { if (prepare(withDefaultDeviceOccurredAt(drafts))) { invalidRows.value = {}; formError.value = null; showEntry.value = false; } }
 function prepareSamples(): void { acceptDrafts(createSampleDrafts()); }
 function setFollowupWorking(id: string, working: boolean): void { if (working) activeFollowupId.value = id; else if (activeFollowupId.value === id) activeFollowupId.value = null; }
 async function confirmDrafts(acceptPossibleDuplicate = false): Promise<void> {
@@ -102,8 +102,8 @@ async function openEditConfirmed(row: CaptureSnapshot['records'][number]): Promi
   await loadCategories();
   editingConfirmed.value = { recordId: row.record.recordId, tx };
 }
-function onConfirmedPatched(updated: PatchedTransaction): void { snapshot.value = applyConfirmedEditToSnapshot(snapshot.value, updated.id, updated); formError.value = `已修改账单 ${updated.id}（${updated.merchant ?? '未填商户'}）`; }
-function onConfirmedVoided(id: string): void { voidedIds.value = new Set(voidedIds.value).add(id); formError.value = '已作废该账单'; }
+function onConfirmedPatched(updated: PatchedTransaction): void { patchConfirmed(updated); formError.value = `已修改账单 ${updated.id}（${updated.merchant ?? '未填商户'}）`; }
+function onConfirmedVoided(id: string): void { markVoided(id); formError.value = '已作废该账单'; }
 function reeditRejected(row: CaptureSnapshot['records'][number]): void {
   if (snapshot.value.phase !== 'complete') return;
   const rebuilt = draftFromRecord(row.record);
