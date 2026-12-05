@@ -53,6 +53,13 @@ export const buildChatHistory = (list: readonly AssistantMessage[]): AssistantCh
   list.filter(i => i.id !== 'welcome' && i.kind !== 'error' && i.text.trim() !== '').slice(-12)
     .map(i => ({ role: i.role, content: clampChatContent(i.text) }));
 
+/** 将附件说明合并进识别结果的 rawText；不新增契约字段，也不改动其它识别字段。 */
+export function mergeCaptionIntoDrafts(drafts: CaptureDraft[], caption: string): CaptureDraft[] {
+  const note = caption.trim();
+  if (!note) return drafts;
+  return drafts.map(draft => ({ ...draft, rawText: `${draft.rawText}\n补充说明：${note}` }));
+}
+
 export function createAssistantChat(
   openAccessPanel: () => void,
   defaultPrepareDrafts?: (drafts: CaptureDraft[]) => void | boolean,
@@ -134,7 +141,7 @@ export function createAssistantChat(
         const uploaded = await uploadCaptureFile(file, signal);
         if (run !== runId) return;
         const drafts = await recognize(uploaded, signal);
-        if (run === runId) deliverDrafts(drafts, `已识别附件「${file.name}」，可直接核对后确认入库：`, run, prep);
+        if (run === runId) deliverDrafts(mergeCaptionIntoDrafts(drafts, note), `已识别附件「${file.name}」，可直接核对后确认入库：`, run, prep);
       } else {
         deliverDrafts([createMockAttachmentDraft(file, note, deviceDateKey())], `已为「${file.name}」生成本地演示草稿，可直接编辑后入库：`, run, prep);
       }

@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick, provide } from 'vue';
+import type { CaptureDraft } from '@gduf/capture-flow';
 import { getCategories, getStats, listTransactions } from './src/api/index';
 import { sendAssistantChat } from './src/api/assistant';
 import { MOCK_CATEGORIES } from './src/mock/data';
 import { mockGetStats } from './src/mock/stats';
 import HomeView from './src/views/HomeView.vue';
-import { buildChatHistory, clampChatContent } from './src/composables/useAssistantChat';
+import { buildChatHistory, clampChatContent, mergeCaptionIntoDrafts } from './src/composables/useAssistantChat';
 import { allNodes, dispatch, findNode, mountUi, visibleText } from './test-support/app-renderer';
 
 vi.mock('./src/api/index', async importOriginal => ({
@@ -193,6 +194,18 @@ it('真实模式（VITE_USE_MOCK=false）走 sendAssistantChat 多轮自由对�
   } finally {
     mounted.unmount();
   }
+});
+
+it('附件说明合并进识别草稿 rawText，其它识别字段保持不变', () => {
+  const drafts: CaptureDraft[] = [{
+    rawText: '小票合计 38.50', amount: 38.5, merchant: null, occurredAt: null,
+    direction: 'expense', confidence: 0.7, modality: 'image', sourceRef: null,
+  }];
+  const merged = mergeCaptionIntoDrafts(drafts, '  这是午饭  ');
+  expect(merged[0]!.rawText).toBe('小票合计 38.50\n补充说明：这是午饭');
+  expect(merged[0]).toMatchObject({ amount: 38.5, merchant: null, direction: 'expense', modality: 'image', confidence: 0.7 });
+  expect(drafts[0]!.rawText).toBe('小票合计 38.50');
+  expect(mergeCaptionIntoDrafts(drafts, '   ')).toBe(drafts);
 });
 
 it('HomeView、AssistantCard 与 api/assistant 满足 <= 185 行及静态安全门禁', () => {

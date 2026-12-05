@@ -988,3 +988,18 @@
 - **验证**：后端 `tsc --noEmit` + `eslint` + `vitest run` 全绿（45 文件 **456 例**）；前端 `vue-tsc --noEmit` + `vitest run` 全绿（36 文件 **198 例**，新增 1 例）；`CaptureView.vue` 196 行，静态扫描通过
 - **人工审核**：待复核（作者不能自审）
 - **遗留问题**：待办 D–E 待处理
+
+### LOG-Tarnishedtaffy-20261205-26
+
+- **时间**：2026-12-05 19:09（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 前端 / `feat/fe-attachment-caption-rawtext` / 待建
+- **任务**：附件上传时把用户填写的说明合并进识别后草稿的 rawText（待办 D 方案 A）
+- **关键提示词**：「按方案 A 把 caption 合并进识别后草稿 rawText（不改契约）；如要影响分类则先开 contract-change」
+- **代理做了什么**：
+  - `frontend/src/composables/useAssistantChat.ts`：新增导出 `mergeCaptionIntoDrafts()`，非 Mock 识别完成后把 caption 以「补充说明：」追加到每条草稿的 `rawText`
+  - `frontend/app-assistant.test.ts`：新增单测，验证 rawText 合并、其它识别字段不变、空说明不复制数组
+- **决策**：只追加到 `rawText`，不改 `CaptureDraft` 字段、不改接口契约；Mock 模式 `createMockAttachmentDraft` 已解析 caption，无需重复处理；分类仍由后端基于 rawText 的既有逻辑决定，未新增分类入参
+- **验证**：后端 `tsc --noEmit` + `eslint` + `vitest run` 全绿（45 文件 **456 例**）；前端 `vue-tsc --noEmit` + `vitest run` 全绿（36 文件 **199 例**，新增 1 例）
+- **人工审核**：待复核（作者不能自审）
+- **遗留问题**：待办 E（低优先 #116 usageRatio 等）待核实
