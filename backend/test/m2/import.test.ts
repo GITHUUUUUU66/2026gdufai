@@ -848,6 +848,26 @@ describe('POST /api/transactions/import', () => {
       category_id: 13,
       principal_cents: null
     });
+
+    const again = await send([payload]);
+    expect(again.body.results[0].status).toBe('duplicate');
+    expect(again.body.results[0].transactionId).toBe(item.transactionId);
+    expect(again.body.results[0].interestTransactionId).toBe(item.interestTransactionId);
+    expect(transactionCount()).toBe(beforeCount + 1);
+  });
+
+  it('非 +08:00 偏移的 occurredAt 入库前归一化为 +08:00', async () => {
+    const result = await send([
+      record({ idempotencyKey: 'k-offset', occurredAt: '2026-11-14T01:12:00Z' })
+    ]);
+    const item = result.body.results[0];
+    expect(item.status).toBe('confirmed');
+    expect(item.occurredAt).toBe('2026-11-14T09:12:00+08:00');
+
+    const row = db
+      .prepare('SELECT occurred_at, occurred_date FROM transactions WHERE id = ?')
+      .get(item.transactionId) as { occurred_at: string; occurred_date: string };
+    expect(row).toEqual({ occurred_at: '2026-11-14T09:12:00+08:00', occurred_date: '2026-11-14' });
   });
 
   it('缺商家时写默认值并给 warning', async () => {

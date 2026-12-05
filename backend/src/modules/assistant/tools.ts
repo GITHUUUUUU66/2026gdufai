@@ -29,6 +29,8 @@ export interface AssistantToolContext {
 
 const DEFAULT_TRANSACTION_LIMIT = 10;
 const MAX_TRANSACTION_LIMIT = 20;
+/** 单次对话收集的草稿总数上限，避免工具循环无限累积。 */
+export const MAX_COLLECTED_DRAFTS = 20;
 
 /** 注册给 Responses API 模型的全部受控后端工具（扁平结构）。 */
 export const ASSISTANT_TOOLS: readonly ResponsesToolDefinition[] = [
@@ -358,12 +360,17 @@ async function handleCreateCaptureDraft(
   if (!outcome.ok) {
     return { ok: false, error: outcome.failure.message };
   }
-  ctx.collectedDrafts.push(...outcome.drafts);
+  const remaining = Math.max(0, MAX_COLLECTED_DRAFTS - ctx.collectedDrafts.length);
+  const accepted = outcome.drafts.slice(0, remaining);
+  ctx.collectedDrafts.push(...accepted);
   return {
     ok: true,
-    count: outcome.drafts.length,
-    drafts: outcome.drafts,
-    notice: '草稿已生成但尚未入库，请提示用户前往「智能记账」页核对后提交。'
+    count: accepted.length,
+    drafts: accepted,
+    notice:
+      accepted.length < outcome.drafts.length
+        ? `草稿已达 ${MAX_COLLECTED_DRAFTS} 条上限，其余未收集。`
+        : '草稿已生成但尚未入库，请提示用户前往「智能记账」页核对后提交。'
   };
 }
 

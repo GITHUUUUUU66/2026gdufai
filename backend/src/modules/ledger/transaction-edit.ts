@@ -1,6 +1,6 @@
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../shared/errors.ts';
-import { nowIsoShanghai, toShanghaiDate } from '../../shared/time.ts';
+import { nowIsoShanghai, toShanghaiDate, toShanghaiIso } from '../../shared/time.ts';
 import { recalcBudgetForTransaction } from '../budget/index.ts';
 
 const ISO_PATTERN =
@@ -130,7 +130,7 @@ export function patchTransaction(
       invalid('categoryId 必须是正整数', 'categoryId');
     }
     const category = db
-      .prepare('SELECT id, kind FROM categories WHERE id = ?')
+      .prepare('SELECT id, kind FROM categories WHERE id = ? AND is_active = 1')
       .get(input.categoryId as number) as { id: number; kind: 'expense' | 'income' } | undefined;
     if (category === undefined) {
       throw new AppError('CATEGORY_NOT_FOUND', 404, `类别 ${input.categoryId} 不存在`, {
@@ -166,8 +166,9 @@ export function patchTransaction(
     if (typeof input.occurredAt !== 'string' || !isRealCalendarDate(input.occurredAt)) {
       invalid('occurredAt 必须是合法日期时间', 'occurredAt');
     }
-    changedOccurredAt = input.occurredAt !== current.occurred_at;
-    occurredAt = input.occurredAt;
+    const normalized = toShanghaiIso(input.occurredAt);
+    changedOccurredAt = normalized !== current.occurred_at;
+    occurredAt = normalized;
   }
 
   const now = nowIsoShanghai();

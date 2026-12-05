@@ -775,3 +775,21 @@
 - **验证**：`pnpm -r typecheck` 通过；`pnpm -r lint` 通过；`pnpm -r test` 全绿（backend 44 文件 443 例、frontend 33 文件 180 例）
 - **人工审核**：待其他协作者复核（作者不能自审）
 - **遗留问题**：契约 §2.14.10 的 `TRUST_PROXY` 行与 §2.13 文档同步留待 C 文档任务；#112 其余 P2 边界项未处理
+
+### LOG-Tarnishedtaffy-20261205-13
+
+- **时间**：2026-12-05 16:55（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2/M4 边界修复 / `fix/m2-p2-boundaries` / 待建
+- **任务**：按 P2 清单修后端边界问题（本轮跳过前端文案 A6/B3/A7）
+- **关键提示词**：「先做后端边界修复，跳过前端文案」
+- **代理做了什么**：
+  - 停用类别过滤：`ledger/transaction-edit.ts` 的类别校验、`budget/repository.ts` 的 `findBudgetCategory` 均增加 `is_active = 1`，停用类别按不存在处理（404 `CATEGORY_NOT_FOUND`）
+  - 时间归一化：`shared/time.ts` 新增 `toShanghaiIso`，把任意合法偏移按瞬时换算为 `+08:00`；`ledger/intake.ts` 入库前归一化 `occurredAt`，`ledger/transaction-edit.ts` 的 PATCH 同样归一化后再比较与落库
+  - 纯利息自愈：`ledger/intake.ts` 纯利息路径改走 `persistNeutralWithHeal`，并支持按派生幂等键 `${key}#interest` 回查，重复提交返回 `duplicate` 而非抛错
+  - 草稿上限：`assistant/tools.ts` 新增并导出 `MAX_COLLECTED_DRAFTS = 20`，`create_capture_draft` 按剩余额度截断；`assistant/service.ts` 返回前再次截断兜底
+  - 新增/补充测试：`time.test.ts`（归一化）、`transaction-edit.test.ts`（停用类别 + 偏移归一化）、`budgets.test.ts`（停用类别）、`import.test.ts`（纯利息重复提交 + 偏移归一化）、`assistant-chat.test.ts`（25 笔截断为 20）
+- **决策**：合法偏移不拒收，统一归一化为 +08:00，符合契约时间口径；停用类别只在「新写入/修改目标」处过滤，不回溯已有引用；纯利息重复提交按幂等返回 `duplicate`，不新增中性记录；草稿上限 20 条为单次对话总量上限
+- **验证**：`tsc --noEmit` 通过；`eslint .` 无告警；后端全量 `vitest run` 44 文件 **447 例**全通过；环境无 docker，未执行 `docker compose up --build`
+- **人工审核**：待另一位协作者复核（作者不能自审）
+- **遗留问题**：前端文案 A6/B3/A7 未做；B1（#11）/B2（#12）分支仍待分别提 PR

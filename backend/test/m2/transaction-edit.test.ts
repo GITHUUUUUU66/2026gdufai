@@ -177,6 +177,39 @@ describe('PATCH /api/transactions/:id', () => {
     expect(result.body).toMatchObject({ error: { code: 'CATEGORY_NOT_FOUND' } });
   });
 
+  it('停用类别不可作为修改目标', async () => {
+    const id = insertTransaction();
+    const target = db
+      .prepare("SELECT id FROM categories WHERE kind = 'expense' AND id <> 1 ORDER BY id LIMIT 1")
+      .get() as { id: number };
+    db.prepare('UPDATE categories SET is_active = 0 WHERE id = ?').run(target.id);
+    try {
+      const result = await patch(id, { categoryId: target.id });
+      expect(result.status).toBe(404);
+      expect(result.body).toMatchObject({
+        error: { code: 'CATEGORY_NOT_FOUND', field: 'categoryId' }
+      });
+      const row = db.prepare('SELECT category_id FROM transactions WHERE id = ?').get(id) as {
+        category_id: number;
+      };
+      expect(row.category_id).toBe(1);
+    } finally {
+      db.prepare('UPDATE categories SET is_active = 1 WHERE id = ?').run(target.id);
+    }
+  });
+
+  it('非 +08:00 偏移的 occurredAt 入库前归一化为 +08:00', async () => {
+    const id = insertTransaction();
+    const result = await patch(id, { occurredAt: '2026-11-14T01:00:00Z' });
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ occurredAt: '2026-11-14T09:00:00+08:00' });
+
+    const row = db
+      .prepare('SELECT occurred_at, occurred_date FROM transactions WHERE id = ?')
+      .get(id) as { occurred_at: string; occurred_date: string };
+    expect(row).toEqual({ occurred_at: '2026-11-14T09:00:00+08:00', occurred_date: '2026-11-14' });
+  });
+
   it('已作废账单不可修改', async () => {
     const id = insertTransaction(1, 'void');
     const result = await patch(id, { amountCents: 100 });

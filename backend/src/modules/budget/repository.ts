@@ -67,10 +67,10 @@ export function findBudgetById(db: Db, userId: string, id: number): BudgetRow | 
   return row ?? null;
 }
 
-/** 查询类别是否存在以及 kind，预算只允许支出类别。 */
+/** 查询类别是否存在且启用以及 kind，预算只允许支出类别。 */
 export function findBudgetCategory(db: Db, id: number): BudgetCategoryRow | null {
   const row = db
-    .prepare('SELECT id, name, kind FROM categories WHERE id = ?')
+    .prepare('SELECT id, name, kind FROM categories WHERE id = ? AND is_active = 1')
     .get(id) as BudgetCategoryRow | undefined;
   return row ?? null;
 }

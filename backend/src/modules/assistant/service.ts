@@ -5,7 +5,7 @@ import { toShanghaiDate } from '../../shared/time.ts';
 import type { CaptureDraft, CaptureExtractor } from '../capture/index.ts';
 import { listCategoryItems } from '../ledger/repository.ts';
 import { buildAssistantInstructions } from './prompts/system-prompt.ts';
-import { ASSISTANT_TOOLS, executeAssistantTool } from './tools.ts';
+import { ASSISTANT_TOOLS, executeAssistantTool, MAX_COLLECTED_DRAFTS } from './tools.ts';
 import type {
   AssistantChatRequest,
   AssistantChatResult,
@@ -64,9 +64,10 @@ export function createAssistantService(deps: AssistantServiceDeps): AssistantSer
 
         if (turn.functionCalls.length === 0) {
           if (turn.outputText !== '') {
+            const drafts = collectedDrafts.slice(0, MAX_COLLECTED_DRAFTS);
             return {
               reply: turn.outputText,
-              ...(collectedDrafts.length > 0 ? { drafts: collectedDrafts } : {}),
+              ...(drafts.length > 0 ? { drafts } : {}),
               usedTools: [...usedTools]
             };
           }
@@ -100,9 +101,10 @@ export function createAssistantService(deps: AssistantServiceDeps): AssistantSer
         throw new AppError('AI_UPSTREAM_ERROR', 502, 'AI 对话服务未能生成最终回复，请重试。');
       }
 
+      const drafts = collectedDrafts.slice(0, MAX_COLLECTED_DRAFTS);
       return {
         reply: finalTurn.outputText,
-        ...(collectedDrafts.length > 0 ? { drafts: collectedDrafts } : {}),
+        ...(drafts.length > 0 ? { drafts } : {}),
         usedTools: [...usedTools]
       };
     }

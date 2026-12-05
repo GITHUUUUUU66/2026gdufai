@@ -231,6 +231,22 @@ describe('PUT /api/budgets', () => {
     expect(income.status).toBe(422);
     expect(income.body).toMatchObject({ error: { code: 'INVALID_QUERY_PARAM', field: 'categoryId' } });
   });
+
+  it('停用类别不能设置预算', async () => {
+    db.prepare('UPDATE categories SET is_active = 0 WHERE id = 1').run();
+    try {
+      const result = await putBudget({
+        month: '2026-11',
+        scope: 'category',
+        categoryId: 1,
+        amountCents: 10000
+      });
+      expect(result.status).toBe(404);
+      expect(result.body).toMatchObject({ error: { code: 'CATEGORY_NOT_FOUND', field: 'categoryId' } });
+    } finally {
+      db.prepare('UPDATE categories SET is_active = 1 WHERE id = 1').run();
+    }
+  });
 });
 
 describe('DELETE /api/budgets/:id', () => {

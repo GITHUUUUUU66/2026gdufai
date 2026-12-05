@@ -16,6 +16,19 @@ export function nowIsoShanghai(now: Date = new Date()): string {
   return shifted.toISOString().replace(/\.\d{3}Z$/, '+08:00');
 }
 
+/**
+ * 把带时区偏移的 ISO-8601 时间归一化为 +08:00。
+ * 非上海偏移按瞬时换算；整秒时刻省略毫秒，含毫秒时保留。
+ */
+export function toShanghaiIso(iso: string): string {
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) {
+    throw new RangeError(`无法解析时间: ${iso}`);
+  }
+  const shifted = new Date(time + SHANGHAI_OFFSET_MS).toISOString();
+  return time % 1000 === 0 ? shifted.replace(/\.000Z$/, '+08:00') : shifted.replace(/Z$/, '+08:00');
+}
+
 /** 上海时区的今天，YYYY-MM-DD。 */
 export function todayShanghai(now: Date = new Date()): string {
   return toShanghaiDate(now.toISOString());

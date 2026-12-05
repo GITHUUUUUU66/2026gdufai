@@ -213,7 +213,7 @@ describe('POST /api/assistant/chat Agent 多轮对话与工具执行', () => {
   seedDemoUser(db, 'u_001');
 
   const recordedInputs: CreateResponseInput[] = [];
-  let scenario: 'free' | 'tools' | 'capture' | 'bad_args' | 'max_rounds' = 'free';
+  let scenario: 'free' | 'tools' | 'capture' | 'many_drafts' | 'bad_args' | 'max_rounds' = 'free';
   let roundCounter = 0;
 
   const stubClient: AssistantResponsesClient = {
@@ -294,6 +294,19 @@ describe('POST /api/assistant/chat Agent 多轮对话与工具执行', () => {
           functionCalls: [],
           outputText: '已为你生成待核对草稿，请前往智能记账页面确认提交。'
         };
+      }
+
+      if (scenario === 'many_drafts') {
+        if (roundCounter === 1) {
+          const calls = Array.from({ length: 25 }, (_, index) => ({
+            type: 'function_call' as const,
+            call_id: `call_cap_${index}`,
+            name: 'create_capture_draft',
+            arguments: JSON.stringify({ rawText: `第 ${index + 1} 笔 10 元` })
+          }));
+          return { rawOutput: calls, functionCalls: calls, outputText: '' };
+        }
+        return { rawOutput: [], functionCalls: [], outputText: '已生成草稿。' };
       }
 
       if (scenario === 'bad_args') {
@@ -480,6 +493,23 @@ describe('POST /api/assistant/chat Agent 多轮对话与工具执行', () => {
     expect(body.drafts[0]).toMatchObject({ amount: 24.5, merchant: '喜茶', direction: 'expense' });
     const afterCount = (db.prepare('SELECT COUNT(*) AS cnt FROM transactions').get() as { cnt: number }).cnt;
     expect(afterCount).toBe(beforeCount);
+  });
+
+  it('单轮收集的草稿总数上限为 20 条', async () => {
+    scenario = 'many_drafts';
+    roundCounter = 0;
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/assistant/chat',
+      payload: {
+        messages: [{ role: 'user', content: '帮我记 25 笔' }],
+        sentAt: '2026-12-03T22:10:00+08:00'
+      }
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().drafts).toHaveLength(20);
   });
 
   it('工具参数 JSON 异常时返回结构化错误给模型，超工具轮次上限触发无工具汇总', async () => {

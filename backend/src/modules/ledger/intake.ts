@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Db } from '../../db/client.ts';
 import { invalidBatch } from '../../shared/errors.ts';
 import { yuanToCents } from '../../shared/money.ts';
-import { nowIsoShanghai, toShanghaiDate } from '../../shared/time.ts';
+import { nowIsoShanghai, toShanghaiDate, toShanghaiIso } from '../../shared/time.ts';
 import { classify } from './classifier.ts';
 import { detectSpecialEntry, type SpecialEntry } from './intent.ts';
 import {
@@ -130,13 +130,14 @@ function persistNeutralWithHeal(
   batch: RawBatch,
   record: RawRecord,
   round: number,
-  transactionFn: () => RecordResult
+  transactionFn: () => RecordResult,
+  duplicateKey: string = record.idempotencyKey
 ): RecordResult {
   try {
     return db.transaction(transactionFn)();
   } catch (error) {
     if (isUniqueViolation(error)) {
-      const existingTransaction = findTransactionByIdempotencyKey(db, record.idempotencyKey);
+      const existingTransaction = findTransactionByIdempotencyKey(db, duplicateKey);
       if (existingTransaction !== null) {
         const duplicateFeedback = [warning(null, 'DUPLICATE_RECORD')];
         saveIntake(db, {
@@ -568,40 +569,43 @@ function handleRepayment(
 
   // 纯利息：不进入中性还款流程，只生成类别 13 的普通支出。
   if (effectivePrincipal === 0) {
-    let result: RecordResult | undefined;
-    db.transaction(() => {
-      const interestId = insertInterestEntry(db, record, resolved, interestCents, null, categories);
-      const feedback = [...timeFeedback];
-      if (record.merchant?.trim() === '' || record.merchant === null) {
-        feedback.push(warning('merchant', 'MERCHANT_DEFAULTED'));
-      }
-      saveIntake(db, {
-        idempotencyKey: record.idempotencyKey,
-        recordId: record.recordId,
-        batchId: batch.batchId,
-        status: 'confirmed',
-        followupRound: round,
-        transactionId: interestId,
-        feedback
-      });
-      const interestCategory = categories.find((item) => item.id === 13 && item.kind === 'expense') ?? null;
-      result = {
-        recordId: record.recordId,
-        status: 'confirmed',
-        transactionId: interestId,
-        direction: 'expense',
-        occurredAt: resolved.occurredAt,
-        category: toView(interestCategory),
-        confidence: 0.3,
-        matchedTransactionId: null,
-        interestTransactionId: interestId,
-        feedback
-      };
-    })();
-    if (result !== undefined) {
-      return result;
-    }
-    throw new Error('纯利息记录未返回结果');
+    return persistNeutralWithHeal(
+      db,
+      batch,
+      record,
+      round,
+      () => {
+        const interestId = insertInterestEntry(db, record, resolved, interestCents, null, categories);
+        const feedback = [...timeFeedback];
+        if (record.merchant?.trim() === '' || record.merchant === null) {
+          feedback.push(warning('merchant', 'MERCHANT_DEFAULTED'));
+        }
+        saveIntake(db, {
+          idempotencyKey: record.idempotencyKey,
+          recordId: record.recordId,
+          batchId: batch.batchId,
+          status: 'confirmed',
+          followupRound: round,
+          transactionId: interestId,
+          feedback
+        });
+        const interestCategory = categories.find((item) => item.id === 13 && item.kind === 'expense') ?? null;
+        return {
+          recordId: record.recordId,
+          status: 'confirmed',
+          transactionId: interestId,
+          direction: 'expense',
+          occurredAt: resolved.occurredAt,
+          category: toView(interestCategory),
+          confidence: 0.3,
+          matchedTransactionId: null,
+          interestTransactionId: interestId,
+          feedback
+        };
+      },
+      // 纯利息只写派生幂等键 `${key}#interest`，自愈需按该键回查。
+      `${record.idempotencyKey}#interest`
+    );
   }
 
   const resolution = resolveOriginal(db, record, now);
@@ -742,9 +746,9 @@ function processRecord(
     return persistPending(db, batch, record, round, feedback, round >= MAX_FOLLOWUP_ROUNDS);
   }
 
-  // 时间：缺失或在未来先追问；第二轮起回退到聊天时间。
+  // 时间：缺失或在未来先追问；第二轮起回退到聊天时间。合法偏移统一归一为 +08:00。
   const now = new Date();
-  let occurredAt = record.occurredAt;
+  let occurredAt = record.occurredAt === null ? null : toShanghaiIso(record.occurredAt);
   let timeSource: 'explicit' | 'chat_time' = 'explicit';
   let chatAt: string | null = null;
   const timeFeedback: FeedbackItem[] = [];
