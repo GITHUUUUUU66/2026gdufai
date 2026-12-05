@@ -34,7 +34,8 @@ function nextMonthStart(month: string): string {
 
 /**
  * 审计月之前（严格早于 `beforeMonth`）有有效账单的完整自然月，倒序。
- * 「有效账单」= confirmed、非退款/还款的中性记录、方向为支出或收入。
+ * 「有效账单」= confirmed、非退款/还款的中性记录、方向为支出或收入且与所属类别方向一致；
+ * 未分类账单（`category_id IS NULL`）与方向同类别不一致的账单不参与审计与月份计数。
  * 用日期范围替代 `substr(occurred_date, 1, 7)`，让 `(user_id, entry_type, occurred_date)` 索引可用。
  */
 export function listMonthsWithData(db: Db, userId: string, beforeMonth: string): string[] {
@@ -55,7 +56,7 @@ export function listMonthsWithData(db: Db, userId: string, beforeMonth: string):
   return rows.map((row) => row.month);
 }
 
-/** 审计月内有效账单笔数，用于区分 `empty_month`。 */
+/** 审计月内有效账单笔数，用于区分 `empty_month`（未分类账单不参与审计与月份计数）。 */
 export function countMonthTransactions(db: Db, userId: string, month: string): number {
   const row = db
     .prepare(

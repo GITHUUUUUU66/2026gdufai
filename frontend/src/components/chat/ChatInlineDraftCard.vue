@@ -34,6 +34,9 @@ onBeforeUnmount(() => { for (const ctrl of duplicateChecks.values()) ctrl.abort(
 
 watch(() => [props.states, props.drafts, props.messageId] as const, ([ext, list, msgId]) => {
   if (!ext) localRows.splice(0, localRows.length, ...createInlineDraftStates(msgId ?? 'local', list));
+  const activeIds = new Set(rows.value.map(r => r.recordId));
+  for (const id of Object.keys(duplicateNotices)) if (!activeIds.has(id)) delete duplicateNotices[id];
+  for (const [id, ctrl] of duplicateChecks.entries()) if (!activeIds.has(id)) { ctrl.abort(); duplicateChecks.delete(id); }
 }, { immediate: true });
 
 const clearDuplicate = (recordId: string) => { delete duplicateNotices[recordId]; };
@@ -172,9 +175,7 @@ function goCapturePage(): void {
 .confirmed-box { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: var(--text-xs); color: var(--color-success); }
 .cat-tag { padding: 2px 8px; border-radius: var(--radius-pill); background: rgba(125, 226, 176, 0.14); color: var(--color-success); }
 .draft-err { margin: 0; font-size: var(--text-xs); color: var(--color-danger); }
-.draft-dup { padding: 8px; border-radius: var(--radius-sm); background: var(--color-warning-bg); color: var(--color-warning); font-size: var(--text-xs); display: flex; flex-direction: column; gap: 6px; }
-.draft-dup p { margin: 0; }
-.dup-actions { display: flex; gap: 8px; }
+.draft-dup { padding: 8px; border-radius: var(--radius-sm); background: var(--color-warning-bg); color: var(--color-warning); font-size: var(--text-xs); display: flex; flex-direction: column; gap: 6px; } .draft-dup p { margin: 0; } .dup-actions { display: flex; gap: 8px; }
 .draft-link { align-self: flex-start; font-size: var(--text-xs); font-weight: 600; color: var(--color-primary); text-decoration: none; }
 @media (max-width: 600px) { .draft-grid { grid-template-columns: 1fr; } .draft-grid input, .draft-grid select { min-height: var(--size-touch); font-size: var(--text-base); } }
 </style>

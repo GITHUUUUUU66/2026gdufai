@@ -474,3 +474,30 @@
   - `VITE_USE_MOCK=false pnpm --filter frontend build`：192 modules 构建通过。
 - **人工审核**：待推送并创建 PR，已单列跨模块改动说明并 `@Tarnishedtaffy` 复核。
 - **遗留问题**：Issue `#134` 第二条 B/C 节所列文档同步与产品/契约确认项待团队评审推进。
+
+### LOG-mianyoubiaoqing-20261205-05
+
+- **时间**：2026-12-05 22:07（+08:00）
+- **工具/模型**：Antigravity / Gemini
+- **模块 / 分支 / PR**：前端 / M2 异常审计 / `fix/pr144-p3-cleanup` / 待建（关联 [#134](https://github.com/Tarnishedtaffy/2026gdufai/issues/134)、PR [#144](https://github.com/Tarnishedtaffy/2026gdufai/pull/144)）
+- **任务**：落实 `@ONFAIL` 在 PR `#144` 评审中的 3 条非阻塞 P3 建议、补充单元测试，并同步收口 Issue `#134` 已闭环勾选状态（确认 Issue `#112` 已由上游关闭）。
+- **关键提示词**：
+  - 再看看有没有待处理事项
+  - 一起做了吧
+- **代理做了什么**：
+  - **PR `#144` P3 建议收口**：
+    - `frontend/src/composables/useAuthSession.ts`：`loginWithToken()` 调用 `logoutSessionApi()` 时补上 `.catch(() => {})`，防止旧 Cookie 会话刚好失效返回 401 时把合法令牌登录误判为失败；
+    - `frontend/src/components/chat/ChatInlineDraftCard.vue`：在 `watch(() => [props.states, props.drafts, props.messageId])` 清理已不再激活的 `duplicateNotices` 与 `duplicateChecks`（同时保持源码严格 `<= 185` 行门禁）；
+    - `backend/src/modules/audit/repository.ts`：在 `listMonthsWithData` 与 `countMonthTransactions` JSDoc 中明确「未分类账单（`category_id IS NULL`）与方向同类别不一致的账单不参与审计与月份计数」。
+  - **回归测试**：在 `frontend/app-audit-r3-fixes.test.ts` 新增 2 项测试覆盖 401 注销容错切换令牌及切换消息草稿清理旧 `duplicateNotices`。
+  - **Issue 状态收口**：核实 `#112` 已关闭；更新 Issue `#134` 正文复选框将 PR `#135`/`#144`/`#145` 已闭环的 P0/P1/P2 项标记为 `[x]`，保留第三节待团队产品决策项并追加进展备注。
+- **决策**：
+  - 仅更新 Issue `#134` 中已有明确合入 PR 闭环的检查项，保留第三节产品/契约扩展项待团队后续决议，不擅自关闭 `#134`。
+- **验证**：
+  - `pnpm -r typecheck` 通过；
+  - `pnpm -r lint` 通过；
+  - `pnpm --filter @gduf/backend exec vitest run --maxWorkers=2`：45 文件 457 项通过；
+  - `pnpm --filter frontend exec vitest run --maxWorkers=2`：37 文件 205 项通过（含 `app-assistant-window.test.ts` `<= 185` 行门禁与 `bugtest.test.ts` `<= 200` 行门禁）；
+  - `VITE_USE_MOCK=false pnpm --filter frontend build`：192 modules 构建通过。
+- **人工审核**：待推送并创建 PR，已单列跨模块文件并 `@Tarnishedtaffy`、`@ONFAIL` 复核。
+- **遗留问题**：无（除 `#134` 第三节保留的产品扩展讨论项与 `#79` 团队总里程碑）。

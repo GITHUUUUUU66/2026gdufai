@@ -4,6 +4,7 @@ import type { CaptureSnapshot } from '@gduf/capture-flow';
 import { getCategories, listTransactions } from './src/api/index';
 import { createCaptureFlow } from './src/composables/useCaptureFlow';
 import { resetCategories, useCategories } from './src/composables/useCategories';
+import { resetAuthSessionForTest, useAuthSession } from './src/composables/useAuthSession';
 import { mergeCaptionIntoDrafts } from './src/composables/useAssistantChat';
 import { mockMonthlyAudit } from './src/mock/audit';
 import { mockImportBatch } from './src/mock/import';
@@ -217,4 +218,73 @@ it('mock 同毫秒退款账单号唯一、mockMonthlyAudit 排除错位方向与
   const once = mergeCaptionIntoDrafts(baseDraft, '晚餐');
   const twice = mergeCaptionIntoDrafts(once, '晚餐');
   expect(twice[0]!.rawText).toBe('小票合计 20\n补充说明：晚餐');
+});
+
+it('useAuthSession: Cookie 注销接口返回 401 时 loginWithToken 仍可成功切入令牌会话', async () => {
+  vi.stubEnv('VITE_USE_MOCK', 'false');
+  resetAuthSessionForTest();
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith('/api/auth/login')) {
+      return Response.json({
+        user: { id: 'u_alice', username: 'alice', nickname: 'Alice', role: 'admin', createdAt: '2026-12-05T10:00:00+08:00' },
+        sessionId: 'sess_expired',
+      });
+    }
+    if (url.endsWith('/api/auth/logout')) {
+      return Response.json({ error: { code: 'UNAUTHORIZED', message: '会话已失效' } }, { status: 401 });
+    }
+    if (url.endsWith('/api/categories')) {
+      return Response.json([]);
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  }));
+
+  const auth = useAuthSession();
+  expect((await auth.loginWithPassword('alice', 'Password123!')).ok).toBe(true);
+  expect(auth.authMode.value).toBe('cookie');
+
+  const res = await auth.loginWithToken('valid-token');
+  expect(res).toEqual({ ok: true });
+  expect(auth.authMode.value).toBe('token');
+  expect(auth.user.value).toBeNull();
+  resetAuthSessionForTest();
+});
+
+it('ChatInlineDraftCard: 切换消息或草稿列表时自动回收旧 recordId 的 duplicateNotices', async () => {
+  vi.stubEnv('VITE_USE_MOCK', 'false');
+  vi.mocked(getCategories).mockResolvedValue([]);
+  vi.mocked(listTransactions).mockResolvedValue({
+    filter: { categoryId: null, categoryIds: null, from: null, to: null, direction: null, entryType: 'all', keyword: null },
+    summary: { expenseCents: 1800, incomeCents: 0, count: 1 },
+    items: [
+      { id: 'tx_dup', direction: 'expense', amountCents: 1800, merchant: '星河奶茶', occurredAt: '2026-12-05T12:00:00+08:00', occurredDate: '2026-12-05', category: null, categoryConfidence: null, sourceModality: 'text', sourceRef: null, status: 'confirmed', anomalyFlag: false },
+    ],
+    page: { limit: 100, hasMore: false, nextCursor: null },
+    meta: { unit: 'cent', isEmpty: false },
+  });
+
+  const drafts = [{ rawText: '星河奶茶 18', amount: 18, merchant: '星河奶茶', occurredAt: '2026-12-05T12:00:00+08:00', direction: 'expense' as const, confidence: 0.9, modality: 'text' as const, sourceRef: null }];
+  const states1 = [
+    { recordId: 'r_msg1_0', idempotencyKey: 'k1', rawText: '星河奶茶 18', amount: '18', merchant: '星河奶茶', occurredAt: '2026-12-05T12:00', occurredAtTouched: true, direction: 'expense' as const, modality: 'text' as const, sourceRef: null, saving: false, error: null, result: null, voided: false },
+  ];
+  const { h, defineComponent, shallowRef } = await import('vue');
+  const currentStates = shallowRef(states1);
+  const Host = defineComponent({ render: () => h(ChatInlineDraftCard, { drafts, states: currentStates.value, messageId: 'm_swap' }) });
+  const mounted = mountUi(Host, {});
+  try {
+    await settle();
+    await dispatch(allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).includes('确认入库'))!, 'click');
+    await settle();
+    expect(visibleText(mounted.root)).toContain('这笔可能已入账');
+
+    currentStates.value = [
+      { recordId: 'r_msg2_0', idempotencyKey: 'k2', rawText: '全新草稿 30', amount: '30', merchant: '新店', occurredAt: '2026-12-05T13:00', occurredAtTouched: true, direction: 'expense', modality: 'text', sourceRef: null, saving: false, error: null, result: null, voided: false },
+    ];
+    await nextTick();
+    expect(visibleText(mounted.root)).not.toContain('这笔可能已入账');
+    expect(visibleText(mounted.root)).toContain('确认入库');
+  } finally {
+    mounted.unmount();
+  }
 });
