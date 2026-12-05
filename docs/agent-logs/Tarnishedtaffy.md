@@ -567,6 +567,23 @@
 - **人工审核**：待审核
 - **遗留问题**：待 push 后在 #107 回复 ONFAIL 请求按新 head 重审；#110 契约冻结与 #109 rebase 待后续
 
+### LOG-Tarnishedtaffy-20261205-01
+
+- **时间**：2026-12-05 14:52（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M4 + M2 合并 / `feat/m4-budget-email` / #109
+- **任务**：解决 #109 与 `main`（#111 月度审计合入后）的合并冲突
+- **关键提示词**：「帮我解决 #109 的冲突」
+- **代理做了什么**：
+  - 将 `origin/main`（bd7d687）合并进 PR #109 分支，仅两处文本冲突：
+    - `backend/src/app.ts`：合并导入与注册逻辑，同时保留 `registerAuditRoutes` 与 `registerBudgetEmailNotifications` / `registerBudgetRoutes`
+    - `backend/src/config/index.ts`：同时保留 `smtp` / `smtpMissingFields` 与 `audit` 字段，并在 `loadConfig` 中同时展开 `loadSmtpConfig(env)` 与 `loadAuditConfig(env)`
+  - 提交合并提交 `9e25a7f`，不使用 rebase / force push，保留 PR 原作者历史
+- **决策**：冲突本质是 #109 的 SMTP 预算邮件与 #111 的月度审计都改了 `app.ts` 注册段和 `AppConfig`；按「两者共存」处理，不改任何一方语义。选择 merge 而非 rebase，避免改写他人分支历史
+- **验证**：`-r typecheck`、`-r lint` 通过；`-r test` 全绿（backend 41 文件 422 项、frontend 32 文件 173 项）；`VITE_USE_MOCK=false` 前端构建成功（189 modules，307.52 kB JS）
+- **人工审核**：待审核
+- **遗留问题**：需将合并结果推送到 `GITHUUUUUU66/2026gdufai` 的 PR head 分支；#109 仍为 Draft 且有 CHANGES_REQUESTED 流程项待关闭
+
 
 
 
