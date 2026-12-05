@@ -72,16 +72,18 @@ export async function registerAuthRoutes(
   app.post('/api/auth/register', async (request, reply) => {
     // 注册关闭时不参与限流，保留原来的 403 语义。
     const limiter = app.config.authAllowRegister === false ? null : options.rateLimiter;
-    // 与登录失败限流分桶，避免注册失败把同 IP 的正常登录一起锁住。
-    const limiterKey = `register:${request.ip || 'unknown'}`;
+    const clientIp = request.ip || 'unknown';
+    // 失败与成功分桶：失败沿用 `register:` 桶，成功次数用 `register-success:` 桶独立封顶，防开放注册被批量刷号。
+    const limiterKey = `register:${clientIp}`;
+    const successKey = `register-success:${clientIp}`;
     if (limiter) {
-      const limit = limiter.check(limiterKey);
-      if (!limit.allowed) {
+      const blocked = [limiter.check(limiterKey), limiter.check(successKey)].find((limit) => !limit.allowed);
+      if (blocked) {
         throw new AppError(
           'AUTH_RATE_LIMITED',
           429,
-          `尝试过于频繁，请在 ${limit.retryAfterSec} 秒后重试`,
-          { details: { retryAfterSec: limit.retryAfterSec } }
+          `尝试过于频繁，请在 ${blocked.retryAfterSec} 秒后重试`,
+          { details: { retryAfterSec: blocked.retryAfterSec } }
         );
       }
     }
@@ -89,7 +91,7 @@ export async function registerAuthRoutes(
       if (!isPlainObject(request.body)) {
         throw new AppError('INVALID_AUTH_INPUT', 422, '请求体必须是 JSON 对象', { field: 'body' });
       }
-      const issued = registerAccount(
+      const issued = await registerAccount(
         app.db,
         app.config,
         {
@@ -100,6 +102,7 @@ export async function registerAuthRoutes(
         clientMeta(request)
       );
       limiter?.reset(limiterKey);
+      limiter?.recordSuccess(successKey);
       const maxAgeSec = app.config.authSessionTtlSec ?? 7 * 24 * 3600;
       reply.header(
         'Set-Cookie',
@@ -120,7 +123,7 @@ export async function registerAuthRoutes(
     if (!isPlainObject(request.body)) {
       throw new AppError('INVALID_AUTH_INPUT', 422, '请求体必须是 JSON 对象', { field: 'body' });
     }
-    const issued = loginWithPassword(
+    const issued = await loginWithPassword(
       app.db,
       app.config,
       options.rateLimiter,

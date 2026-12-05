@@ -153,7 +153,7 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
         host: 'smtp.example.test', port: 465, user: 'from@example.test', password: 'test', to: 'to@example.test'
       }
     });
-    seedAdminAccount(db, config);
+    await seedAdminAccount(db, config);
     const mainLogin = await app.inject({
       method: 'POST', url: '/api/auth/login',
       payload: { username: 'demo_admin', password: 'demo-password123' }
@@ -250,6 +250,28 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
       method: 'POST',
       url: '/api/auth/register',
       payload: { username: 'a', password: 'password123' }
+    });
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toMatchObject({
+      error: { code: 'AUTH_RATE_LIMITED', details: { retryAfterSec: expect.any(Number) } }
+    });
+  });
+
+  it('注册成功连续 5 次后第 6 次返回 429（成功次数独立封顶，成功后不清零）', async () => {
+    const { app } = setup();
+    for (let i = 0; i < 5; i += 1) {
+      const ok = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: { username: `bulk_user_${i}`, password: 'password123' }
+      });
+      expect(ok.statusCode).toBe(201);
+    }
+
+    const limited = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      payload: { username: 'bulk_user_5', password: 'password123' }
     });
     expect(limited.statusCode).toBe(429);
     expect(limited.json()).toMatchObject({
@@ -476,9 +498,9 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
       authAdminPassword: 'admin-password-123'
     });
     seedDemoUser(db, config.demoUserId);
-    seedAdminAccount(db, config);
+    await seedAdminAccount(db, config);
     // 重复调用应幂等
-    seedAdminAccount(db, config);
+    await seedAdminAccount(db, config);
 
     const app1 = buildApp({ config, db });
     cleanups.push(async () => {

@@ -1,5 +1,6 @@
 interface RateBucket {
   failures: number[];
+  successes: number[];
   lockedUntil: number;
 }
 
@@ -11,6 +12,8 @@ export interface AuthRateLimitCheck {
 export interface AuthRateLimiter {
   check(ip: string, username?: string): AuthRateLimitCheck;
   recordFailure(ip: string, username?: string): void;
+  /** 记录一次成功操作，用于给开放注册等成功路径独立封顶（不复用失败桶、不被成功清零）。 */
+  recordSuccess(ip: string, username?: string): void;
   reset(ip: string, username?: string): void;
 }
 
@@ -47,7 +50,8 @@ export function createAuthRateLimiter(options: AuthRateLimiterOptions = {}): Aut
       return null;
     }
     bucket.failures = bucket.failures.filter((ts) => now - ts < windowMs);
-    if (bucket.lockedUntil <= now && bucket.failures.length === 0) {
+    bucket.successes = bucket.successes.filter((ts) => now - ts < windowMs);
+    if (bucket.lockedUntil <= now && bucket.failures.length === 0 && bucket.successes.length === 0) {
       buckets.delete(key);
       return null;
     }
@@ -86,10 +90,23 @@ export function createAuthRateLimiter(options: AuthRateLimiterOptions = {}): Aut
       const now = nowFn();
       cleanup(now);
       for (const key of keysFor(ip, username)) {
-        const bucket = pruneBucket(key, now) ?? { failures: [], lockedUntil: 0 };
+        const bucket = pruneBucket(key, now) ?? { failures: [], successes: [], lockedUntil: 0 };
         bucket.failures.push(now);
         if (bucket.failures.length >= maxAttempts) {
           bucket.lockedUntil = now + lockMs;
+        }
+        buckets.set(key, bucket);
+      }
+    },
+
+    recordSuccess(ip: string, username?: string): void {
+      const now = nowFn();
+      cleanup(now);
+      for (const key of keysFor(ip, username)) {
+        const bucket = pruneBucket(key, now) ?? { failures: [], successes: [], lockedUntil: 0 };
+        bucket.successes.push(now);
+        if (bucket.successes.length >= maxAttempts) {
+          bucket.lockedUntil = Math.max(bucket.lockedUntil, now + lockMs);
         }
         buckets.set(key, bucket);
       }

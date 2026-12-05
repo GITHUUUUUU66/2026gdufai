@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
 
 export const SESSION_COOKIE_NAME = 'qimiao_session';
 
@@ -7,14 +7,26 @@ const SCRYPT_R = 8;
 const SCRYPT_P = 1;
 const SCRYPT_KEY_LEN = 64;
 
+/** 异步 scrypt，避免同步派生阻塞 Fastify 事件循环。 */
+function scryptAsync(password: string, salt: string, keylen: number, options: ScryptOptions): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scrypt(password, salt, keylen, options, (error, derivedKey) => {
+      if (error) reject(error);
+      else resolve(derivedKey);
+    });
+  });
+}
+
 /** 使用 Node 原生 scrypt 生成加盐密码哈希（格式：scrypt$N$r$p$saltHex$hashHex）。 */
-export function hashPassword(password: string): string {
+export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16).toString('hex');
-  const derived = scryptSync(password, salt, SCRYPT_KEY_LEN, {
-    N: SCRYPT_N,
-    r: SCRYPT_R,
-    p: SCRYPT_P
-  }).toString('hex');
+  const derived = (
+    await scryptAsync(password, salt, SCRYPT_KEY_LEN, {
+      N: SCRYPT_N,
+      r: SCRYPT_R,
+      p: SCRYPT_P
+    })
+  ).toString('hex');
   return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt}$${derived}`;
 }
 
@@ -46,13 +58,13 @@ export function isValidPasswordHash(storedHash: string): boolean {
 }
 
 /** 恒定时间比对明文密码与 scrypt 哈希。 */
-export function verifyPassword(password: string, storedHash: string): boolean {
+export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
   if (!isValidPasswordHash(storedHash)) {
     return false;
   }
   const [, nText, rText, pText, salt, expectedHex] = storedHash.split('$');
   const expected = Buffer.from(expectedHex!, 'hex');
-  const actual = scryptSync(password, salt!, expected.length, {
+  const actual = await scryptAsync(password, salt!, expected.length, {
     N: Number(nText),
     r: Number(rText),
     p: Number(pText)
@@ -60,8 +72,13 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-/** 用户不存在时用于均衡耗时的哑哈希。 */
-export const DUMMY_PASSWORD_HASH = hashPassword('qimiao-dummy-timing-guard');
+let dummyPasswordHash: Promise<string> | null = null;
+
+/** 用户不存在时用于均衡耗时的哑哈希；懒加载，避免模块初始化期同步阻塞。 */
+export function getDummyPasswordHash(): Promise<string> {
+  dummyPasswordHash ??= hashPassword('qimiao-dummy-timing-guard');
+  return dummyPasswordHash;
+}
 
 /** 生成 256-bit URL 安全随机会话令牌。 */
 export function generateSessionToken(): string {

@@ -12,7 +12,7 @@ const config = loadConfig();
 const db = openDatabase(config.databasePath);
 seedCategories(db);
 seedDemoUser(db, config.demoUserId);
-seedAdminAccount(db, config);
+await seedAdminAccount(db, config);
 
 const app = buildApp({ config, db });
 if (config.authRequired === true && countAuthAccounts(db) === 0) {
@@ -24,6 +24,11 @@ if (config.authRequired === true && countAuthAccounts(db) === 0) {
   }
   app.log.warn(
     '当前无任何账号且开放注册，首个注册账号将成为 admin；初始化完成后请关闭 AUTH_ALLOW_REGISTER。'
+  );
+}
+if (config.nodeEnv === 'production' && config.authAllowRegister !== false) {
+  app.log.warn(
+    '生产环境当前开放自助注册（AUTH_ALLOW_REGISTER 未显式设为 false）；若同时未预置管理员，首个注册账号将成为 admin，请尽快完成初始化并关闭自助注册。'
   );
 }
 const frontendRoot = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));

@@ -5,9 +5,9 @@ import type { Db } from '../../db/client.ts';
 import { AppError } from '../../shared/errors.ts';
 import { nowIsoShanghai } from '../../shared/time.ts';
 import {
-  DUMMY_PASSWORD_HASH,
   SESSION_COOKIE_NAME,
   generateSessionToken,
+  getDummyPasswordHash,
   hashPassword,
   hashSessionToken,
   isValidPasswordHash,
@@ -160,7 +160,7 @@ function createSessionRecord(
 }
 
 /** 启动期按环境变量幂等预置管理员登录账号（绑定到 demoUserId）。 */
-export function seedAdminAccount(db: Db, config: AppConfig): void {
+export async function seedAdminAccount(db: Db, config: AppConfig): Promise<void> {
   const rawUsername = config.authAdminUsername;
   const rawHash = config.authAdminPasswordHash;
   const rawPassword = config.authAdminPassword;
@@ -175,7 +175,7 @@ export function seedAdminAccount(db: Db, config: AppConfig): void {
     }
     passwordHash = rawHash;
   } else {
-    passwordHash = hashPassword(normalizePassword(rawPassword));
+    passwordHash = await hashPassword(normalizePassword(rawPassword));
   }
 
   if (findAccountByUserId(db, config.demoUserId) || findAccountByUsername(db, username)) {
@@ -199,12 +199,12 @@ export function seedAdminAccount(db: Db, config: AppConfig): void {
 }
 
 /** 自助注册新用户并自动签发首个持久化会话（系统首个账号为 admin，其余为 user）。 */
-export function registerAccount(
+export async function registerAccount(
   db: Db,
   config: AppConfig,
   input: { readonly username?: unknown; readonly password?: unknown; readonly nickname?: unknown },
   meta: RequestClientMeta
-): SessionIssueResult {
+): Promise<SessionIssueResult> {
   if (config.authAllowRegister === false) {
     throw new AppError('AUTH_REGISTRATION_DISABLED', 403, '当前已关闭自助注册，请联系管理员');
   }
@@ -218,7 +218,7 @@ export function registerAccount(
     });
   }
 
-  const passwordHash = hashPassword(password);
+  const passwordHash = await hashPassword(password);
   const userId = `u_${randomBytes(8).toString('hex')}`;
   const now = nowIsoShanghai();
 
@@ -251,13 +251,13 @@ export function registerAccount(
 }
 
 /** 校验用户名与密码并签发持久化会话（含失败滑窗限流与恒定时间哈希）。 */
-export function loginWithPassword(
+export async function loginWithPassword(
   db: Db,
   config: AppConfig,
   rateLimiter: AuthRateLimiter,
   input: { readonly username?: unknown; readonly password?: unknown },
   meta: RequestClientMeta
-): SessionIssueResult {
+): Promise<SessionIssueResult> {
   if (typeof input.username !== 'string' || input.username.trim() === '') {
     invalidAuth('请输入用户名', 'username');
   }
@@ -273,7 +273,8 @@ export function loginWithPassword(
   }
 
   const account = findAccountByUsername(db, username);
-  const matched = verifyPassword(input.password, account?.passwordHash ?? DUMMY_PASSWORD_HASH);
+  const storedHash = account?.passwordHash ?? (await getDummyPasswordHash());
+  const matched = await verifyPassword(input.password, storedHash);
   if (!account || account.disabled || !matched) {
     rateLimiter.recordFailure(meta.ipAddress, username);
     throw new AppError('UNAUTHORIZED', 401, '用户名或密码错误');

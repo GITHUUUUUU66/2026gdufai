@@ -1054,3 +1054,23 @@
 - **验证**：纯文档改动，未改代码；已用 `git diff` 逐条自查，并全文检索确认 `docs/contracts` 无 `occurred_date|id` 残留、非历史文档无「异常消费审计 / 提醒阈值」残留
 - **人工审核**：待另一位协作者复核（作者不能自审，不自行 approve / merge）
 - **遗留问题**：#134 第三节 A 类代码缺陷与 C 类产品/架构决策项仍待对应负责人处理；契约若后续新增字段仍需走 `contract-change`
+
+### LOG-Tarnishedtaffy-20261205-30
+
+- **时间**：2026-12-05 21:40（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：后端 auth + infra / `fix/auth-p2-hardening` / 待建
+- **任务**：落地 #112 / #134 点名的 P2 认证安全加固（注册成功频控、scrypt 异步化、生产开放注册评估）
+- **关键提示词**：「现在继续推进任务」→ 选择「P2 安全加固」
+- **代理做了什么**：
+  - `backend/src/modules/auth/crypto.ts`：`scryptSync` 改为异步 `scrypt`，`hashPassword` / `verifyPassword` 改为 `Promise`；移除模块初始化期同步计算的 `DUMMY_PASSWORD_HASH`，改为懒加载 `getDummyPasswordHash()`
+  - `backend/src/modules/auth/service.ts`：`seedAdminAccount` / `registerAccount` / `loginWithPassword` 改为 `async` 并 `await` 哈希与校验；未知用户改用 `getDummyPasswordHash()`
+  - `backend/src/modules/auth/routes.ts`：`await` 注册/登录；注册新增成功次数桶 `register-success:<ip>`，成功注册不再清零该桶，按现有 5 次 / 15 分钟阈值独立封顶，失败桶维持原语义
+  - `backend/src/modules/auth/rate-limit.ts`：`AuthRateLimiter` 增加 `recordSuccess`，`RateBucket` 增加 `successes` 并参与窗口剪枝
+  - `backend/src/server.ts`：`await seedAdminAccount`；新增「生产环境仍开放自助注册」启动告警
+  - `docs/contracts/module2-interface-v1.md` §2.14.11 同步注册成功频控与异步 scrypt；`README.md` 同步「失败限流与注册成功频控」及启动告警说明
+  - `backend/test/m2/auth-multi-user.test.ts`：新增「注册成功连续 5 次后第 6 次 429」用例；`seedAdminAccount` 调用补 `await`
+- **决策**：`docker-compose.yml` 的演示默认 `AUTH_ALLOW_REGISTER=true` 保留（一键演示空库首次注册依赖它），改为生产启动告警提示，不强制改默认；成功频控复用现有 5/15 分钟阈值，避免新增环境变量与文档扩散
+- **验证**：本沙箱 `pnpm` shim 损坏且无 `node_modules`，未能本地执行 typecheck/test/lint；改动局限于后端 auth、启动入口、契约与 README，依赖 CI 完整门禁验证
+- **人工审核**：待另一位协作者复核（作者不能自审，不自行 approve / merge）
+- **遗留问题**：多实例限流与共享存储仍为后续项；`/healthz` 等可观测性未纳入本次范围
