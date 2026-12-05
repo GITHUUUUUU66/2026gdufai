@@ -8,13 +8,16 @@ import {
   type OcrEndpointConfig,
   type OcrProtocol
 } from './ai.ts';
+import { loadAuditConfig, type AuditConfig } from './audit.ts';
 
 export {
   loadAiConfig,
+  loadAuditConfig,
   type AiConfig,
   type AiEndpointConfig,
   type AsrEndpointConfig,
   type AsrProtocol,
+  type AuditConfig,
   type OcrEndpointConfig,
   type OcrProtocol
 };
@@ -44,6 +47,8 @@ export interface AppConfig {
   readonly authAdminPasswordHash?: string | null;
   /** 外部 AI 服务端点配置；测试构造最小 AppConfig 时可省略。 */
   readonly ai?: AiConfig;
+  /** 月度收支异常审计阈值；测试构造最小 AppConfig 时可省略（路由回退默认值）。 */
+  readonly audit?: AuditConfig;
 }
 
 function readOptionalTrimmed(value: string | undefined): string | null {
@@ -96,6 +101,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     authAdminUsername: readOptionalTrimmed(env.AUTH_ADMIN_USERNAME),
     authAdminPassword: readOptionalTrimmed(env.AUTH_ADMIN_PASSWORD),
     authAdminPasswordHash: readOptionalTrimmed(env.AUTH_ADMIN_PASSWORD_HASH),
-    ai: loadAiConfig(env)
+    ai: loadAiConfig(env),
+    audit: loadAuditConfig(env)
   };
 }

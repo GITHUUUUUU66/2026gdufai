@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import { mockGetRecordingProgress, mockGetStats } from '../src/mock/stats';
 import { mockListTransactions } from '../src/mock/db';
+import { mockMonthlyAudit } from '../src/mock/audit';
 import { createRenderer, defineComponent, h, nextTick, shallowRef } from 'vue';
 import { createMemoryHistory } from 'vue-router';
 import type { CaptureDraft } from '@gduf/capture-flow';
@@ -139,6 +140,10 @@ export function stubCaptureFetch(client: typeof fetch) {
     }
     if (String(input).includes('/api/stats?')) {
       return Promise.resolve(Response.json(mockGetStats({ dimension: 'recent7', direction: 'all' })));
+    }
+    if (String(input).includes('/api/audit/monthly')) {
+      const month = new URL(String(input), 'http://localhost').searchParams.get('month');
+      return Promise.resolve(Response.json(mockMonthlyAudit(month)));
     }
     if (String(input).includes('/api/transactions?')) {
       const page = mockListTransactions({});

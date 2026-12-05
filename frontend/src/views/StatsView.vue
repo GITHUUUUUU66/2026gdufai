@@ -9,6 +9,7 @@ import AmountText from '../components/AmountText.vue';
 import EmptyState from '../components/EmptyState.vue';
 import LoadingSkeleton from '../components/LoadingSkeleton.vue';
 import QueryPanel from '../components/QueryPanel.vue';
+import StatsAuditCard from '../components/StatsAuditCard.vue';
 import StatsCategoryPanel from '../components/StatsCategoryPanel.vue';
 
 const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
@@ -86,6 +87,8 @@ onMounted(() => { void loadStats(); });
         <input v-else-if="dimension === 'year'" id="stats-year-input" v-model="selectedYear" type="number" min="2000" max="2099" class="period-input" @change="loadStats" />
       </div>
     </div>
+
+    <StatsAuditCard />
 
     <LoadingSkeleton v-if="loading" :rows="3" />
     <div v-else-if="error" class="alert-error" role="alert">

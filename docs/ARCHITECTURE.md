@@ -58,7 +58,7 @@ flowchart LR
 │   │       ├── ledger/            # M2
 │   │       ├── budget/            # M4
 │   │       ├── gamification/      # 扩展
-│   │       └── audit/             # 扩展
+│   │       └── audit/             # M2 月度收支异常审计（v1.13 §2.15）
 │   └── test/                      # 按模块分目录
 ├── frontend/
 │   ├── package.json
@@ -86,7 +86,7 @@ flowchart LR
 | 模块 | 负责 | 不负责 | 对外接口 |
 |---|---|---|---|
 | M1 capture | 语音转写、OCR、字段抽取、组装批次、把 `feedback` 转成话术 | 分类、入库、去重、追问轮次 | 调用 M2 导入接口 |
-| M2 ledger | 校验、分类、入库、追问状态机、统计、账单一览、类别管理 | 自然语言解析、话术、UI | `POST /api/transactions/import`、`GET /api/stats`、`GET /api/transactions`、`/api/categories` |
+| M2 ledger | 校验、分类、入库、追问状态机、统计、账单一览、类别管理、月度收支异常审计 | 自然语言解析、话术、UI | `POST /api/transactions/import`、`GET /api/stats`、`GET /api/transactions`、`/api/categories`、`GET /api/audit/monthly` |
 | M3 assistant / query | 服务端 `POST /api/assistant/chat` 基于 Responses API（`store: false`）执行多轮对话与工具编排；离线/Mock 模式由前端 `query.ts` 规则兜底 | 不自行做金额聚合、时间换算或直接写库 | `POST /api/assistant/chat`（契约 §2.13） |
 | M4 budget | 预算 CRUD、超支判断、通知 | 账单入库、统计口径 | `GET /api/budgets` 等 |
 | frontend | 页面、交互、图表 | 业务计算 | — |
@@ -109,4 +109,4 @@ flowchart LR
 | LLM / OCR / ASR 服务商 | M1 + M3 | 定后写 ADR |
 | 通知渠道（邮件 / QQ 机器人） | M4 | — |
 | 游戏化形态（宠物 / 种树） | `mianyoubiaoqing` | 第二周 |
-| 异常消费审计规则 | `mianyoubiaoqing` | 需与 M2 约定 `anomalyFlag` 的写入方式 |
+| 月度收支异常审计（类别级） | M2 + `mianyoubiaoqing` | **已落地**：契约 v1.13 §2.15，只读聚合、不写 `anomalyFlag`（单笔异常另议） |

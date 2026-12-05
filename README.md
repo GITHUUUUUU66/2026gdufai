@@ -84,6 +84,22 @@ docker compose up --build
 
 > **对话数据外发说明**：在真实模式（`VITE_USE_MOCK=false`）下使用「问问 AI」悬浮窗多轮对话时，服务端仅在用户主动提问时将对话上下文及工具查出的账单统计/明细/预算摘要发往配置的 LLM `POST /responses` 接口，并显式传入 `store: false`（DeepSeek `/v1/responses` 已实测支持，防止上游留存账务对话；兼容第三方网关以服务端支持为准）。服务端不外发密钥与宿主机文件路径，也不跳过「智能记账」确认直接写库。
 
+### 异常审计变量（M2，契约 v1.13 §2.15）
+
+`GET /api/audit/monthly` 只读计算月度收支异常（类别 × 方向对比基线中位数），不新增表、不写 `anomaly_flag`。以下变量均可选，留空使用默认值；非法值在启动期直接报错，避免静默降级。
+
+| 变量 | 默认值 | 允许范围 | 用途 |
+|---|---|---|---|
+| `AUDIT_BASELINE_MONTHS` | `3` | 1–24 | 基线取审计月之前最近几个有账单的完整自然月 |
+| `AUDIT_MIN_BASELINE_MONTHS` | `2` | 1–`AUDIT_BASELINE_MONTHS` | 冷启动门限，不足时返回 `insufficient_history` |
+| `AUDIT_EXPENSE_MIN_DELTA_CENTS` | `3000` | 0–100000000 | 支出异常最小增额（分） |
+| `AUDIT_EXPENSE_MIN_PERCENT` | `30` | 0–1000 | 支出异常最小涨幅（%） |
+| `AUDIT_INCOME_MIN_DELTA_CENTS` | `10000` | 0–100000000 | 收入异常最小缺口（分） |
+| `AUDIT_INCOME_MIN_PERCENT` | `20` | 0–1000 | 收入异常最小跌幅（%） |
+| `AUDIT_NEW_CATEGORY_MIN_CENTS` | `5000` | 0–100000000 | 新增类别进入结果的最小金额（分） |
+
+响应里的 `thresholds` 会回显本次实际生效值，前端统计页「上月收支异常」卡片据此展示与复现。
+
 #### 已有数据卷出现权限错误
 
 镜像构建时的 `chown` 不会修复已经存在的命名卷。遇到 `EACCES` 或 SQLite 无法写入时，在原部署目录、使用原 Compose project 和镜像执行下面的维护流程。先停止所有写入这两个卷的服务；任何一步失败都先停止排查，备份未成功落盘前不要修改权限。

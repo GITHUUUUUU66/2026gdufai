@@ -1,10 +1,10 @@
 # 模块 2 接口交接文档
 
 > 适用对象：模块 1（语音/文字/图片记账）、模块 3（自然语言查账）、模块 4（预算提醒，同进程）
-> 文档版本：v1.12（草案，DSH 风格多用户 Cookie 会话与设备管理，兼容 v1.11）
-> 变更依据：v1.12 鉴权扩展草案随 PR #107 补记，待 contract-change issue #110 确认后冻结；contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
+> 文档版本：v1.13（月度收支异常审计，兼容 v1.12 / v1.11）
+> 变更依据：v1.13 审计接口随 #108 补记；v1.12 鉴权扩展（#110）；contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
 > 维护人：模块 2 负责人
-> 状态：v1.11 已按 #104 确认并随 PR #103 合并；v1.12 鉴权扩展为草案，随 PR #107 补记，待 #110 确认后冻结；只增不删，兼容全部既有 Bearer / `DEMO_USER_ID` 契约
+> 状态：v1.12 已按 #110 冻结并随 PR #107 合并；v1.13 新增 §2.15 月度收支异常审计（#108），只增不删，兼容全部既有字段与端点
 
 ---
 
@@ -919,6 +919,129 @@ POST /api/transactions/tx_xxx/void
 - 回填使用 `UPDATE OR IGNORE`：若目标命名空间已存在同键行，保留已存在行，避免升级中断后重复执行失败。
 - v1.12 起新写入的幂等键始终带 `${userId}::` 前缀；`#excess` / `#interest` 等派生键同样落在该命名空间内。
 
+## 2.15 月度收支异常审计（v1.13 新增，contract-change #108）
+
+只读接口：把「审计月」与「基线中位数」按**类别 × 方向**对比，返回支出高于中位数、收入低于中位数的类别清单。金额均为整数「分」，统计口径 `Asia/Shanghai`，按月归属字段为 `occurred_date`。
+
+### 2.15.1 端点总览
+
+| 方法 | 路径 | 权限 | 成功码 | 说明 |
+|---|---|---|---|---|
+| GET | `/api/audit/monthly` | 需鉴权 | 200 | 返回指定（或默认）完整自然月的收支异常审计结果 |
+
+### 2.15.2 请求
+
+查询参数：
+
+- `month`：可选，`YYYY-MM`；省略时取上海时区的**上一个完整自然月**。
+- `month` 一旦出现就必须是**非空字符串**：重复出现、空串或非字符串（如 `?month=`、`?month=2026-11&month=2026-10`）同样返回 `422 INVALID_QUERY_PARAM`（`field: "month"`），不会静默回落默认月。
+- 只允许已结束的自然月：`month` 必须严格早于当前月份（例如 2026-11 只能在 2026-12 及以后查询）。
+- 格式非法、年份越界（1970–2100）或月份未结束，统一返回 `422 INVALID_QUERY_PARAM`（`field: "month"`）。
+
+### 2.15.3 成功响应（`200 OK`）
+
+```jsonc
+{
+  "month": "2026-11",
+  "status": "ok",                       // "ok" | "insufficient_history" | "empty_month"
+  "baselineMonths": ["2026-08", "2026-09", "2026-10"],
+  "availableBaselineMonths": 3,
+  "thresholds": {
+    "baselineMonths": 3,
+    "minBaselineMonths": 2,
+    "expenseMinDeltaCents": 3000,
+    "expenseMinPercent": 30,
+    "incomeMinDeltaCents": 10000,
+    "incomeMinPercent": 20,
+    "newCategoryMinCents": 5000
+  },
+  "summary": {
+    "expense": { "observedCents": 36000, "medianCents": 25000, "deltaCents": 11000, "deltaPercent": 44.0 },
+    "income":  { "observedCents": 91000, "medianCents": 120000, "deltaCents": -29000, "deltaPercent": -24.2 }
+  },
+  "expenseAboveMedian": [
+    {
+      "categoryId": 1,
+      "categoryName": "餐饮",
+      "direction": "expense",
+      "observedCents": 20000,
+      "medianCents": 12000,
+      "deltaCents": 8000,
+      "deltaPercent": 66.7,
+      "isNew": false
+    }
+  ],
+  "incomeBelowMedian": [
+    {
+      "categoryId": 9,
+      "categoryName": "工资",
+      "direction": "income",
+      "observedCents": 60000,
+      "medianCents": 100000,
+      "deltaCents": -40000,
+      "deltaPercent": -40.0,
+      "isNew": false
+    }
+  ],
+  "newIncomeCategories": [],
+  "meta": { "unit": "cent", "timezone": "Asia/Shanghai", "generatedAt": "2026-12-04T23:10:00+08:00" }
+}
+```
+
+### 2.15.4 字段语义
+
+- `status`：`ok` 正常审计；`insufficient_history` 基线月不足；`empty_month` 审计月没有任何有效账单（导入不完整的月份按此状态提示，不参与异常判断）。
+- `baselineMonths`：实际参与中位数计算的基线月，升序；`insufficient_history` 时仍返回窗口内的有效月份（可能为空数组）。
+- `availableBaselineMonths`：审计月之前有有效账单的完整自然月总数，不受基线窗口限制，便于前端提示「再记 N 个月即可审计」。
+- `thresholds`：本次计算实际使用的阈值，键名与环境变量一一对应（见 §2.15.6），便于前端展示与复现。
+- `summary.expense` / `summary.income`：该方向当月合计与基线中位数的对比；`deltaCents = observedCents - medianCents`，`deltaPercent` 保留 1 位小数。
+- `expenseAboveMedian[]` / `incomeBelowMedian[]` / `newIncomeCategories[]`：见 §2.15.5 的判定与排序。
+- `meta.unit` 固定 `cent`；`meta.timezone` 固定 `Asia/Shanghai`；`meta.generatedAt` 为服务端生成时间。
+- 非 `ok` 状态：`insufficient_history` 下 `summary.observedCents` 仍为审计月实际合计，`medianCents` / `deltaCents` / `deltaPercent` 为 `null`，三个数组为空；`empty_month` 下 `summary` 的 `observedCents=0`、其余 `null`，数组为空。遵循项目「缺失值传 `null`，不用 `0` 填充」口径。
+
+### 2.15.5 计算口径
+
+1. 只统计同时满足以下条件的账单：`status='confirmed'`、`entry_type='normal'`、`direction ∈ {expense, income}` 且 `direction = 类别.kind`；作废、退款/还款等中性记录、其他用户数据一律排除。
+2. 按月归属取 `occurred_date` 的前 7 个字符（该字段已是上海本地日期）。
+3. `month` 必须早于当前自然月，只审计完整自然月。
+4. 基线 = 审计月之前**最近 N 个有有效账单的完整自然月**（`N=AUDIT_BASELINE_MONTHS`，默认 3）；中间整月未记账的自然月**不**计入基线窗口，也**不**按 0 计入中位数（避免长期不记账被放大成异常）。
+5. 冷启动：基线月数 `< AUDIT_MIN_BASELINE_MONTHS`（默认 2）→ `status=insufficient_history`。
+6. 审计月没有任何有效账单 → `status=empty_month`（优先于冷启动判断）。
+7. 类别在某个基线月没有记录时按 0 计入该类别的中位数；基线月为偶数时，中间两值均值按整数「分」四舍五入（`Math.round`）。
+8. 支出类别（中位数 > 0）：`deltaCents = observed - median`，`deltaPercent = deltaCents / median × 100`；仅当 `deltaCents ≥ AUDIT_EXPENSE_MIN_DELTA_CENTS` **且** `deltaPercent ≥ AUDIT_EXPENSE_MIN_PERCENT` 时进入 `expenseAboveMedian`。
+9. 新增支出类别（中位数 = 0 且观察值 > 0）：观察值 `≥ AUDIT_NEW_CATEGORY_MIN_CENTS` 时进入 `expenseAboveMedian`，`isNew=true`、`deltaPercent=null`、`deltaCents=observed`。
+10. 收入类别（中位数 > 0）：`deltaCents = observed - median`（负数表示缺口）；仅当 `-deltaCents ≥ AUDIT_INCOME_MIN_DELTA_CENTS` **且** `deltaPercent ≤ -AUDIT_INCOME_MIN_PERCENT` 时进入 `incomeBelowMedian`；观察值为 0 时 `deltaPercent = -100`。
+11. 新增收入类别（中位数 = 0 且观察值 > 0）：观察值 `≥ AUDIT_NEW_CATEGORY_MIN_CENTS` 时进入 `newIncomeCategories`，不进入 `incomeBelowMedian`。
+12. 排序：`expenseAboveMedian` 按 `deltaCents` 降序；`incomeBelowMedian` 按 `deltaCents` 升序（缺口最大在前）；`newIncomeCategories` 按 `observedCents` 降序；同金额按 `categoryId` 升序。
+
+### 2.15.6 环境变量
+
+所有阈值均可通过环境变量覆盖，非法值在启动期直接报错（避免运行期静默降级）：
+
+| 变量 | 默认值 | 允许范围 | 说明 |
+|---|---|---|---|
+| `AUDIT_BASELINE_MONTHS` | `3` | 1–24 | 基线月数 |
+| `AUDIT_MIN_BASELINE_MONTHS` | `2` | 1–`AUDIT_BASELINE_MONTHS` | 冷启动门限 |
+| `AUDIT_EXPENSE_MIN_DELTA_CENTS` | `3000` | 0–100000000 | 支出异常最小增额（分） |
+| `AUDIT_EXPENSE_MIN_PERCENT` | `30` | 0–1000 | 支出异常最小涨幅（%） |
+| `AUDIT_INCOME_MIN_DELTA_CENTS` | `10000` | 0–100000000 | 收入异常最小缺口（分） |
+| `AUDIT_INCOME_MIN_PERCENT` | `20` | 0–1000 | 收入异常最小跌幅（%） |
+| `AUDIT_NEW_CATEGORY_MIN_CENTS` | `5000` | 0–100000000 | 新增类别进入结果的最小金额（分） |
+
+### 2.15.7 错误
+
+| 状态码 | 错误码 | 场景 |
+|---|---|---|
+| 401 | `UNAUTHORIZED` | 未登录或会话失效（门禁开启时） |
+| 422 | `INVALID_QUERY_PARAM` | `month` 格式非法 / 年份越界 / 未结束的自然月；`field: "month"` |
+| 500 | `INTERNAL_ERROR` | 未预期异常 |
+
+### 2.15.8 兼容性
+
+- 本版本不新增表、不新增列、不写 `anomaly_flag`：审计结果实时计算，不改变账单落库语义。
+- 单笔异常标记 / `anomalyReasons` 不在本版本范围，如需启用另起 contract-change。
+- M3 助手工具 `audit_last_month` 在后续版本按工具契约接入，本版本不暴露给模型。
+
 ## 3. 数据字典（预设分类，ID 固定）
 
 ### 支出（kind = expense）
@@ -996,7 +1119,7 @@ POST /api/transactions/tx_xxx/void
 
 ## 5. 变更与沟通约定
 
-1. 本文档对应 `contract v1.x`（当前 **v1.12 草案**，随 PR #107 补记，待 contract-change issue #110 确认后冻结），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
+1. 本文档对应 `contract v1.x`（当前 **v1.13**，contract-change issue #108；v1.12 已按 #110 冻结），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
    - v1.2：`DUPLICATE_RECORD` 严重度由 `blocking` 改为 `warning`，与 §1.4「按成功处理」一致；
    - v1.2：`FUTURE_TIME` 增加 5 分钟时钟容差，把「未来」的判定边界写死；
    - v1.2：`occurredAt` 要求真实日历日期，拒绝 `2026-02-31` 这类 V8 会静默滚动的输入；
@@ -1010,6 +1133,7 @@ POST /api/transactions/tx_xxx/void
    - v1.10：§2.3 `GET /api/transactions` 新增可选参数 `keyword`（完整 `merchant`/`note` 参数化 `LIKE`，50 code point 上限）、`filter.keyword` 与 `items[].rawText` / `items[].rawTextTruncated`（先 `trim` 后 200 code point 截断的入库快照前缀），明确 `meta.isEmpty` 按筛选集计算及任意筛选变化重置游标（#96）。
    - v1.11：§2.13 新增 AI 助手多轮对话 `POST /api/assistant/chat`（Responses 协议 `/v1/responses`、`store: false` 与 6 个受控只读/草稿工具），§2.6 新增 `INVALID_ASSISTANT_INPUT`（#104）。
    - v1.12：§0.1 与 §2.14 新增 DSH 风格多用户账号密码认证与 SQLite `auth_sessions` 设备会话管理（`/api/auth/*`），§2.6 只增不删地新增 `INVALID_AUTH_INPUT`、`AUTH_USERNAME_TAKEN`、`AUTH_RATE_LIMITED`、`AUTH_REGISTRATION_DISABLED`、`AUTH_SESSION_NOT_FOUND`、`FORBIDDEN`，同时完整兼容既有 `APP_AUTH_TOKEN` Bearer 与 `DEMO_USER_ID`。
+   - v1.13：新增 §2.15 月度收支异常审计 `GET /api/audit/monthly`——按类别 × 方向对比「审计月」与「最近 N 个有有效账单月份」的中位数，返回支出高于中位数、收入低于中位数与新增收入类别（含金额、差额、百分比）；同时新增 7 个 `AUDIT_*` 阈值环境变量（响应回显）。只增不删，不写 `anomaly_flag`（#108）。
 2. 模块 2 的实现在 `backend/` 下，接口以本文档为准；代码合并后如有差异，以代码为准并同步更新本文档。
 3. 模块 1 / 3 需要新增字段或接口（比如「按商户统计」），先在群里提，确认后由模块 2 加，**不要各自约定后直接改**。
 4. 联调问题优先带三样东西：`batchId` / `recordId` / 接口返回原文，方便直接查 `intake_log`。
