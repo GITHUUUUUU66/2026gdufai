@@ -211,6 +211,16 @@ export interface TransactionItem {
   sourceRef: string | null;
   status: string;
   anomalyFlag: boolean | null;
+  /** 契约 §2.3 v1.16：单笔异常原因；非异常或 mock 数据为 null/缺省。 */
+  anomalyReason?: {
+    code: 'amount_above_category_median';
+    categoryId: number;
+    medianCents: number;
+    deltaCents: number;
+    deltaPercent: number;
+    baselineMonthCount: number;
+    baselineTransactionCount: number;
+  } | null;
   entryType?: 'normal' | 'refund' | 'repayment';
   settledAt?: string | null;
   /** 契约 §2.3 v1.6：退款/还款匹配到的原账单 id；normal 或未匹配为 null。 */

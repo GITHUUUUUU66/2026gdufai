@@ -690,6 +690,24 @@
 - **人工审核**：待 Tarnishedtaffy 本人之外的另一位协作者复核（作者不能自审）
 - **遗留问题**：单笔异常 `anomaly_flag` 的规则口径未定，已向项目负责人确认后再实现
 
+### LOG-Tarnishedtaffy-20261205-09
+
+- **时间**：2026-12-05 15:30（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 异常审计 / `feat/m2-transaction-anomaly-flag` / 待建
+- **任务**：接手 Z_Wen 遗留的单笔异常与 `anomaly_flag` 写入
+- **关键提示词**：「先完成 Z_Wen 遗留 并且审议全部待审议的内容」；经确认采用「同类历史单笔中位数」规则与「导入/编辑时重算」写库范围
+- **代理做了什么**：
+  - 先开 contract-change issue #122，固定规则：同用户同类别、账单月前 N 个自然月、普通支出单笔中位数；至少 2 个月且 3 笔；差额与百分比同时达 `AUDIT_*` 阈值才标记；收入/中性/作废不标记
+  - 新增 `backend/src/modules/audit/transaction-anomaly.ts`：`refreshTransactionAnomaly` 重算单笔并写 `anomaly_flag` / `anomaly_reason`，`readTransactionAnomalyReason` 解析原因
+  - `ledger/routes.ts`：导入批次后对本批账单与利息记录重算；PATCH 后重算；作废后清除
+  - `ledger/transactions.ts`：`GET /api/transactions` 返回真实 `anomalyFlag` 与新增 `anomalyReason`；前端契约类型补可选字段
+  - 契约升 v1.16：§2.3 字段与规则、§2.15.8、§5；同步 README、GLOSSARY、ARCHITECTURE、PROBLEMS_AND_GAPS 的「未开始」表述
+  - 新增 `backend/test/m2/transaction-anomaly.test.ts` 6 例：标记并返回原因、差额不足、基线不足、用户隔离、收入不标记、PATCH/作废重算
+- **决策**：只重算被新增/修改的账单，不回填历史存量（用户确认）；基线按自然月窗口，不连续月份也参与；`anomaly_reason` 存 JSON，接口返回对象；阈值复用 `AUDIT_*`，不新增环境变量；契约版本 v1.16，v1.15/v1.14 分别留给 #120/#117
+- **验证**：`--filter backend typecheck` 通过；`--filter backend lint` exit 0；`--filter backend test` 42 文件 **423 例**全通过；`--filter frontend typecheck` 通过；`git diff --check` 待跑
+- **人工审核**：待另一位协作者复核（作者不能自审）
+- **遗留问题**：历史存量不回填；如需回填另起迁移与契约变更
 
 
 

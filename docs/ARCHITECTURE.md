@@ -109,4 +109,4 @@ flowchart LR
 | LLM / OCR / ASR 服务商 | M1 + M3 | 定后写 ADR |
 | 通知渠道（邮件 / QQ 机器人） | M4 | — |
 | 游戏化形态（宠物 / 种树） | `mianyoubiaoqing` | 第二周 |
-| 月度收支异常审计（类别级） | M2 + `mianyoubiaoqing` | **已落地**：契约 v1.13 §2.15，只读聚合、不写 `anomalyFlag`（单笔异常另议） |
+| 收支异常审计 | M2 + `mianyoubiaoqing` | **已落地**：月度类别级为契约 v1.13 §2.15 只读聚合；单笔消费异常 v1.16 起写入 `anomalyFlag` / `anomalyReason`（导入/PATCH 重算，不回填历史） |

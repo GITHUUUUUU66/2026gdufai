@@ -18,7 +18,7 @@
 | MVP-4 | 月度预算设定与超支提醒 | M4 | 已实现预算 CRUD、告警重算和可选 SMTP 邮件通知 | backend test/m4；frontend/app-budget.test.ts |
 | 扩展 | 多轮追问、可视化报表 | — | 已实现（多轮追问、统计图与近 7 天记账树） | 前后端测试与浏览器回归 |
 | 扩展 | 游戏化成长 | M2 + 前端 | 已实现（累计记账天数、阶段与距下一阶段天数） | backend test/m2/recording-progress.test.ts；frontend/app-recording-tree.test.ts |
-| 扩展 | 异常消费审计 | — | 未开始 | — |
+| 扩展 | 异常消费审计 | M2 + 前端 | 已实现月度类别级审计（只读）与单笔异常标记（v1.16 写入 `anomalyFlag` / `anomalyReason`） | backend test/m2/audit-monthly.test.ts、transaction-anomaly.test.ts；frontend app-audit.test.ts |
 
 ## 技术栈与架构
 
@@ -102,7 +102,7 @@ SMTP_TO=recipient@example.com
 
 ### 异常审计变量（M2，契约 v1.13 §2.15）
 
-`GET /api/audit/monthly` 只读计算月度收支异常（类别 × 方向对比基线中位数），不新增表、不写 `anomaly_flag`。以下变量均可选，留空使用默认值；非法值在启动期直接报错，避免静默降级。
+`GET /api/audit/monthly` 只读计算月度收支异常（类别 × 方向对比基线中位数）；单笔异常 v1.16 起复用同一组阈值写入 `transactions.anomaly_flag` / `anomaly_reason`（导入/PATCH 时重算，不回填历史）。以下变量均可选，留空使用默认值；非法值在启动期直接报错，避免静默降级。
 
 | 变量 | 默认值 | 允许范围 | 用途 |
 |---|---|---|---|
