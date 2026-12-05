@@ -11,7 +11,7 @@ function signature(merchant: string | null, cents: number | null, minute: string
 }
 
 /** 核对发生日内已入库的账单。匹配用于提交前提示，不改变导入幂等规则。 */
-async function findPossibleDuplicate(drafts: readonly CaptureDraft[], signal: AbortSignal): Promise<TransactionItem | null> {
+export async function findPossibleDuplicate(drafts: readonly CaptureDraft[], signal: AbortSignal): Promise<TransactionItem | null> {
   const dailySignatures = new Map<string, Set<string>>();
   for (const draft of drafts) {
     const minute = toDatetimeLocal(draft.occurredAt);

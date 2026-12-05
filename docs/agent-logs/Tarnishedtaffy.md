@@ -955,3 +955,19 @@
 - **验证**：后端 `tsc --noEmit` + `eslint` + `vitest run` 全绿（45 文件 **456 例**）；前端 `vue-tsc --noEmit` + `vitest run` 全绿（36 文件 **196 例**，新增 1 例）
 - **人工审核**：待复核（作者不能自审）
 - **遗留问题**：待办 B–E 待处理
+
+### LOG-Tarnishedtaffy-20261205-24
+
+- **时间**：2026-12-05 18:43（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 前端 / `feat/fe-inline-draft-duplicate` / 待建
+- **任务**：首页聊天内联草稿入库前增加重复账单检查（#79 待办 B）
+- **关键提示词**：「导出 findPossibleDuplicate，在 ChatInlineDraftCard 入库前比对同日/同商户/同金额/同方向，命中提示并允许『仍然入库』；补测试」
+- **代理做了什么**：
+  - `frontend/src/components/capture/possibleDuplicate.ts`：将 `findPossibleDuplicate` 改为导出，复用核对台已有的同日/同商户/同金额/同方向匹配逻辑
+  - `frontend/src/components/chat/ChatInlineDraftCard.vue`：确认入库前先调用重复检查；命中时展示「可能已入账」并给出「返回核对 / 仍然入库」；核对请求异常时提示可仍然入库；卸载时中止在途核对
+  - `frontend/app-capture-duplicate.test.ts`：新增内联草稿用例，命中后不调用 `importBatch`，点击「仍然入库」后仅调用一次并显示已入库
+- **决策**：复用现有匹配与分页逻辑，不新写比较规则；仅前端提示，不改变导入幂等与后端契约；核对失败不硬性阻断，允许用户确认后继续入库
+- **验证**：后端 `tsc --noEmit` + `eslint` + `vitest run` 全绿（45 文件 **456 例**）；前端 `vue-tsc --noEmit` + `vitest run` 全绿（36 文件 **197 例**，新增 1 例）；`ChatInlineDraftCard.vue` 177 行，静态扫描通过
+- **人工审核**：待复核（作者不能自审）
+- **遗留问题**：待办 C–E 待处理

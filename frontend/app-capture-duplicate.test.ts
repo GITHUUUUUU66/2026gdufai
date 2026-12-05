@@ -1,14 +1,16 @@
 import { expect, it, vi } from 'vitest';
 import { ref } from 'vue';
-import { listTransactions } from './src/api/index';
+import { importBatch, listTransactions } from './src/api/index';
+import ChatInlineDraftCard from './src/components/chat/ChatInlineDraftCard.vue';
 import { useCaptureFlow } from './src/composables/useCaptureFlow';
 import { mockListTransactions } from './src/mock/db';
 import { mockGetRecordingProgress } from './src/mock/stats';
-import { allNodes, dispatch, mountCaptureApp, visibleText } from './test-support/app-renderer';
+import { allNodes, dispatch, mountCaptureApp, mountUi, visibleText } from './test-support/app-renderer';
 
 vi.mock('./src/api/index', async importOriginal => ({
   ...(await importOriginal<typeof import('./src/api/index')>()),
   listTransactions: vi.fn(),
+  importBatch: vi.fn(),
   getRecordingProgress: vi.fn(async () => mockGetRecordingProgress()),
 }));
 vi.mock('./src/composables/useCaptureFlow', async importOriginal => ({
@@ -41,6 +43,40 @@ it('发现同日后续页的相同账单，须再次确认才发送入库请求'
     expect(visibleText(ui.root)).toContain('可能已入账');
     await click('仍然提交');
     expect(confirm).toHaveBeenCalledOnce();
+  } finally {
+    ui.unmount();
+  }
+});
+
+it('聊天内联草稿命中同商户同日同额账单时先提示，仍然入库才发送请求', async () => {
+  const page = mockListTransactions({ limit: 20 });
+  const transaction = page.items.find(item => item.merchant && item.direction)!;
+  vi.mocked(listTransactions).mockResolvedValue({
+    ...page, items: [transaction], page: { limit: 100, hasMore: false, nextCursor: null },
+  });
+  vi.mocked(importBatch).mockResolvedValue({
+    batchId: 'b_inline_dup',
+    results: [{
+      recordId: 'r_chat_local_0', status: 'confirmed', transactionId: 'tx_inline_dup',
+      direction: transaction.direction, occurredAt: transaction.occurredAt,
+      category: null, confidence: null, feedback: [],
+    }],
+  });
+  const ui = mountUi(ChatInlineDraftCard, {
+    drafts: [{
+      rawText: '虚构重复账单', amount: transaction.amountCents / 100, merchant: transaction.merchant,
+      occurredAt: transaction.occurredAt, direction: transaction.direction,
+      confidence: null, modality: 'text', sourceRef: null,
+    }],
+  });
+  try {
+    const button = (label: string) => allNodes(ui.root).find(node => node.kind === 'button' && visibleText(node).includes(label))!;
+    await dispatch(button('确认入库'), 'click');
+    expect(importBatch).not.toHaveBeenCalled();
+    expect(visibleText(ui.root)).toContain('可能已入账');
+    await dispatch(button('仍然入库'), 'click');
+    expect(importBatch).toHaveBeenCalledOnce();
+    expect(visibleText(ui.root)).toContain('已入库');
   } finally {
     ui.unmount();
   }

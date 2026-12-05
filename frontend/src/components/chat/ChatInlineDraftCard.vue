@@ -8,6 +8,8 @@ import { useCategories } from '../../composables/useCategories';
 import { captureContextKey, useCaptureFlow } from '../../composables/useCaptureFlow';
 import type { PatchedTransaction, TransactionItem } from '../../types/contract';
 import { deviceDateTimeLocal, subscribeDeviceDateRefresh } from '../../utils/datetime';
+import { formatCents } from '../../utils/money';
+import { findPossibleDuplicate } from '../capture/possibleDuplicate';
 import TransactionEditDialog from '../transactions/TransactionEditDialog.vue';
 import {
   applyPatchedInlineRow, buildInlineEditTx, buildInlineImportBatch,
@@ -26,6 +28,9 @@ const localRows = reactive<InlineDraftItemState[]>([]);
 const rows = computed(() => props.states ?? localRows);
 const hasPending = computed(() => rows.value.some(r => r.result?.status !== 'confirmed' && r.result?.status !== 'duplicate'));
 const editTarget = ref<{ idx: number; tx: TransactionItem } | null>(null);
+const duplicateNotice = ref<{ idx: number; match: TransactionItem | null } | null>(null);
+let duplicateCheck: AbortController | undefined;
+onBeforeUnmount(() => duplicateCheck?.abort());
 
 watch(() => [props.states, props.drafts, props.messageId] as const, ([ext, list, msgId]) => {
   if (!ext) localRows.splice(0, localRows.length, ...createInlineDraftStates(msgId ?? 'local', list));
@@ -46,7 +51,7 @@ function fillNow(row: InlineDraftItemState): void {
   row.error = null;
 }
 
-async function confirmOne(idx: number): Promise<void> {
+async function confirmOne(idx: number, acceptPossibleDuplicate = false): Promise<void> {
   const row = rows.value[idx];
   if (!row || row.saving || row.result?.status === 'confirmed' || row.result?.status === 'duplicate') return;
   row.error = null;
@@ -54,6 +59,23 @@ async function confirmOne(idx: number): Promise<void> {
   if (!built.batch) { row.error = built.error ?? '请核对草稿信息。'; return; }
   row.saving = true;
   try {
+    if (!acceptPossibleDuplicate) {
+      const controller = new AbortController();
+      duplicateCheck = controller;
+      try {
+        const draft = toPendingCaptureDrafts([row])[0];
+        const match = draft ? await findPossibleDuplicate([draft], controller.signal) : null;
+        if (controller.signal.aborted) return;
+        if (match) { duplicateNotice.value = { idx, match }; return; }
+      } catch {
+        if (controller.signal.aborted) return;
+        duplicateNotice.value = { idx, match: null };
+        return;
+      } finally {
+        if (duplicateCheck === controller) duplicateCheck = undefined;
+      }
+    }
+    duplicateNotice.value = null;
     const first = (await importBatch(built.batch)).results[0];
     if (!first) throw new Error('未返回入库回执。');
     row.result = first;
@@ -113,6 +135,14 @@ function goCapturePage(): void {
           </label>
           <label class="span-2"><span>备注/原文</span><input v-model="row.rawText" /></label>
         </div>
+        <div v-if="duplicateNotice && duplicateNotice.idx === idx" class="draft-dup" role="alert">
+          <p v-if="duplicateNotice.match">这笔可能已入账：{{ duplicateNotice.match.merchant || duplicateNotice.match.rawText }} · {{ formatCents(duplicateNotice.match.amountCents) }}。请核对后再入库。</p>
+          <p v-else>暂时无法核对重复账单，请先检查账单列表或仍然入库。</p>
+          <div class="dup-actions">
+            <button type="button" class="mini-btn" @click="duplicateNotice = null">返回核对</button>
+            <button type="button" class="mini-btn" @click="confirmOne(idx, true)">仍然入库</button>
+          </div>
+        </div>
         <p v-if="row.error" class="draft-err" role="alert">{{ row.error }}</p>
         <div class="draft-actions">
           <button type="button" class="confirm-btn" :disabled="row.saving" @click="confirmOne(idx)">{{ row.saving ? '入库中…' : '确认入库' }}</button>
@@ -139,6 +169,9 @@ function goCapturePage(): void {
 .confirmed-box { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: var(--text-xs); color: var(--color-success); }
 .cat-tag { padding: 2px 8px; border-radius: var(--radius-pill); background: rgba(125, 226, 176, 0.14); color: var(--color-success); }
 .draft-err { margin: 0; font-size: var(--text-xs); color: var(--color-danger); }
+.draft-dup { padding: 8px; border-radius: var(--radius-sm); background: var(--color-warning-bg); color: var(--color-warning); font-size: var(--text-xs); display: flex; flex-direction: column; gap: 6px; }
+.draft-dup p { margin: 0; }
+.dup-actions { display: flex; gap: 8px; }
 .draft-link { align-self: flex-start; font-size: var(--text-xs); font-weight: 600; color: var(--color-primary); text-decoration: none; }
 @media (max-width: 600px) { .draft-grid { grid-template-columns: 1fr; } .draft-grid input, .draft-grid select { min-height: var(--size-touch); font-size: var(--text-base); } }
 </style>
