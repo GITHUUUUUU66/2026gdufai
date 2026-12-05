@@ -260,3 +260,22 @@ describe('前端 userId 与 DEMO_USER_ID 对齐', () => {
     vi.unstubAllEnvs();
   });
 });
+// 追加在文件末尾：该用例会向共享 mock 账单库写入两条记录，避免影响前面的列表断言。
+describe('mock 入站账单号唯一性', () => {
+  it('同毫秒内两条确认记录生成不同 transactionId', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1763313600000);
+    try {
+      const result = await mockImportBatch({
+        version: 1, batchId: 'b-same-ms', sentAt: '2026-11-16T20:00:00+08:00',
+        records: [rec('same-ms-1', 'k-same-ms-1'), rec('same-ms-2', 'k-same-ms-2')],
+      });
+      const ids = result.results.map(r => r.transactionId);
+      expect(result.results.every(r => r.status === 'confirmed')).toBe(true);
+      expect(ids).toHaveLength(2);
+      expect(new Set(ids).size).toBe(2);
+      expect(ids.every(id => id?.startsWith('tx-mock-1763313600000-'))).toBe(true);
+    } finally {
+      now.mockRestore();
+    }
+  });
+});

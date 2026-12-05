@@ -940,3 +940,18 @@
 - **验证**：后端 `tsc --noEmit` + `eslint` + `vitest run` 全绿（45 文件 **456 例**）；前端 `vue-tsc --noEmit` + `vitest run` 全绿（36 文件 **195 例**，request-errors 由 9 例增至 13 例）
 - **人工审核**：待复核（作者不能自审）
 - **遗留问题**：阶段 1 已完成 3 项；后续 A–E 待办按顺序处理
+
+### LOG-Tarnishedtaffy-20261205-23
+
+- **时间**：2026-12-05 18:38（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 前端 / `fix/fe-mock-tx-id` / 待建
+- **任务**：修复 mock 入站同毫秒确认时 `tx-mock-${Date.now()}` 生成重复账单号（待办 A）
+- **关键提示词**：「改为时间戳+单调序号，补同毫秒两条用例」
+- **代理做了什么**：
+  - `frontend/src/mock/import.ts`：新增模块级单调序号与 `nextMockTransactionId()`，账单号改为 `tx-mock-<时间戳>-<序号>`
+  - `frontend/bugtest.test.ts`：末尾新增「同毫秒内两条确认记录生成不同 transactionId」用例，固定 `Date.now()` 后同批次导入两条记录，断言两个 id 不同且前缀正确
+- **决策**：只改 `import.ts` 的普通入站路径，未扩散到 `refund.ts`（不在本项范围）；用例放在文件末尾，避免新增 mock 账单影响前面依赖初始列表长度的断言
+- **验证**：后端 `tsc --noEmit` + `eslint` + `vitest run` 全绿（45 文件 **456 例**）；前端 `vue-tsc --noEmit` + `vitest run` 全绿（36 文件 **196 例**，新增 1 例）
+- **人工审核**：待复核（作者不能自审）
+- **遗留问题**：待办 B–E 待处理
