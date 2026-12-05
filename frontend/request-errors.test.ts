@@ -44,6 +44,16 @@ it('M2 真正返回 INVALID_BATCH 时保留其业务码和字段', async () => {
   await expect(request('/api/transactions/import')).rejects.toMatchObject({ code: 'INVALID_BATCH', field: 'sentAt' });
 });
 
+it.each(['INVALID_UPLOAD', 'INVALID_CAPTURE_INPUT', 'CAPTURE_EMPTY_RECOGNITION', 'AI_UPSTREAM_ERROR'] as const)(
+  '保留 M1 捕获相关业务码 %s',
+  async (code) => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: {
+      code, message: '捕获失败',
+    } }, { status: 422 })));
+    await expect(request('/api/capture/extract')).rejects.toMatchObject({ code });
+  },
+);
+
 it('入站响应缺少 results 时返回客户端 INVALID_RESPONSE', async () => {
   vi.stubEnv('VITE_USE_MOCK', 'false');
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ batchId: 'demo' })));

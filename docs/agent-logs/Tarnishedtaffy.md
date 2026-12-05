@@ -925,3 +925,18 @@
 - **验证**：`vue-tsc --noEmit` 通过；前端全量 35 文件 **184 例**通过（新增 1 例）；`TransactionsView.vue` 保持 199 行，静态扫描通过
 - **人工审核**：待复核（作者不能自审）
 - **遗留问题**：阶段 1 其余 2 项与阶段 2 待处理
+
+### LOG-Tarnishedtaffy-20261205-22
+
+- **时间**：2026-12-05 18:34（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 前端 / `fix/fe-error-codes` / 待建
+- **任务**：补齐前端 `HttpErrorCode`，与后端 `ErrorCode` 及契约 §2.6 对齐（阶段 1 第 3 项）
+- **关键提示词**：「补 frontend/src/types/contract.ts 的 HttpErrorCode」「不要添加 UPLOAD_TOO_LARGE 等内部 CaptureFailure 码到 HTTP 错误码」
+- **代理做了什么**：
+  - `frontend/src/types/contract.ts`：`HttpErrorCode` 新增 `INVALID_UPLOAD`、`INVALID_CAPTURE_INPUT`、`CAPTURE_EMPTY_RECOGNITION`、`AI_UPSTREAM_ERROR` 四个契约 §2.6 已登记错误码
+  - `frontend/request-errors.test.ts`：复用现有请求错误测试，新增参数化用例验证上述四个业务码经 `request` 原样透传
+- **决策**：仅补类型，不做行为改动；未引入 `UPLOAD_TOO_LARGE` 等内部 `CaptureFailure` 码，避免把内部码暴露为 HTTP 错误码；前端无针对 `HttpErrorCode` 的穷尽 switch，无需同步逻辑
+- **验证**：后端 `tsc --noEmit` + `eslint` + `vitest run` 全绿（45 文件 **456 例**）；前端 `vue-tsc --noEmit` + `vitest run` 全绿（36 文件 **195 例**，request-errors 由 9 例增至 13 例）
+- **人工审核**：待复核（作者不能自审）
+- **遗留问题**：阶段 1 已完成 3 项；后续 A–E 待办按顺序处理
