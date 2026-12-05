@@ -501,3 +501,29 @@
   - `VITE_USE_MOCK=false pnpm --filter frontend build`：192 modules 构建通过。
 - **人工审核**：待推送并创建 PR，已单列跨模块文件并 `@Tarnishedtaffy`、`@ONFAIL` 复核。
 - **遗留问题**：无（除 `#134` 第三节保留的产品扩展讨论项与 `#79` 团队总里程碑）。
+
+### LOG-mianyoubiaoqing-20261205-06
+
+- **时间**：2026-12-05 22:36（+08:00）
+- **工具/模型**：Antigravity / Gemini
+- **模块 / 分支 / PR**：前端 / 契约澄清 / `fix/pr148-p3-cleanup` / 待建（关联 PR [#148](https://github.com/Tarnishedtaffy/2026gdufai/pull/148)、PR [#149](https://github.com/Tarnishedtaffy/2026gdufai/pull/149)）
+- **任务**：补充 PR `#149` 合并后独立复审备注，并落实 PR `#148` 中 `@ONFAIL` 与 `@Tarnishedtaffy` 提出的 3 条非阻塞 P3 建议及对应回归测试。
+- **关键提示词**：
+  - 再审一下需要我审核的东西
+  - 都干
+- **代理做了什么**：
+  - **PR `#149` 独立复审**：通读 `rate-limit.ts` / `routes.ts` / `service.ts` / `auth-multi-user.test.ts` 与契约 §2.14.11，在 PR `#149` 追加合并后独立复审备注（无 P0/P1/P2 问题，印证 `@ONFAIL` 3 条 P3 并补充 `beginForKeys` 未调用 `cleanup(now)` 的 P3 观察）。
+  - **PR `#148` 3 条 P3 收口**：
+    - `frontend/src/composables/useAuthSession.ts`：新增 `clearCookieBeforeSwitch()` 与 `switchToTokenMode()`，`loginWithToken()` / `connectWithoutToken()` 仅忽略 `code === 'UNAUTHORIZED'` 的注销失败，遇到网络异常或 5xx 时直接返回错误并保留原已登录 Cookie 会话（保持源码 `<= 200` 行门禁）；
+    - `docs/contracts/module2-interface-v1.md`（§2.15.5）：明文澄清 `category_id` 为 `NULL` 的未分类账单不参与月度审计与基线月份计数（无字段增删、不改语义）；
+    - `frontend/app-audit-r3-fixes.test.ts`：新增 2 项回归测试，分别覆盖 Cookie 注销非 401（500 / 网络故障）拒绝切换模式，以及 `ChatInlineDraftCard` 切换草稿列表时触发在途重复检查 `AbortSignal.aborted === true`。
+- **决策**：
+  - 因为 PR `#148` 与 `#149` 在执行前已合入 `upstream/main`，改用 PR `#149` `gh pr comment` 归档复审结论，并基于最新 `upstream/main` 新建 `fix/pr148-p3-cleanup` 提交增量收口 PR。
+- **验证**：
+  - `pnpm -r typecheck` 通过；
+  - `pnpm -r lint` 通过；
+  - `pnpm --filter @gduf/backend exec vitest run --maxWorkers=2`：45 文件 460 项通过；
+  - `pnpm --filter frontend exec vitest run --maxWorkers=2`：37 文件 207 项通过（含 `useAuthSession.ts` 195 行 `<= 200` 行静态扫描与新增 2 项回归用例）；
+  - `VITE_USE_MOCK=false pnpm --filter frontend build`：192 modules 构建通过。
+- **人工审核**：待推送并创建 PR，已单列共享契约文件并 `@Tarnishedtaffy`、`@ONFAIL` 复核。
+- **遗留问题**：无（`#79` 团队级手机真机/答辩收口里程碑待团队确认）。

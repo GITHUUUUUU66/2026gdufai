@@ -1007,7 +1007,7 @@ POST /api/transactions/tx_xxx/void
 
 ### 2.15.5 计算口径
 
-1. 只统计同时满足以下条件的账单：`status='confirmed'`、`entry_type='normal'`、`direction ∈ {expense, income}` 且 `direction = 类别.kind`；作废、退款/还款等中性记录、其他用户数据一律排除。
+1. 只统计同时满足以下条件的账单：`status='confirmed'`、`entry_type='normal'`、`category_id` 非空、`direction ∈ {expense, income}` 且 `direction = 类别.kind`；未分类账单（`category_id` 为 `NULL`）、作废、退款/还款等中性记录、其他用户数据一律排除（不参与月度审计与基线月份计数）。
 2. 按月归属取 `occurred_date` 的前 7 个字符（该字段已是上海本地日期）。
 3. `month` 必须早于当前自然月，只审计完整自然月。
 4. 基线 = 审计月之前**最近 N 个有有效账单的完整自然月**（`N=AUDIT_BASELINE_MONTHS`，默认 3）；中间整月未记账的自然月**不**计入基线窗口，也**不**按 0 计入中位数（避免长期不记账被放大成异常）。

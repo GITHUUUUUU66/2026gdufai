@@ -288,3 +288,93 @@ it('ChatInlineDraftCard: 切换消息或草稿列表时自动回收旧 recordId 
     mounted.unmount();
   }
 });
+
+it('useAuthSession: Cookie 注销接口返回网络或 500 异常时拒绝切换令牌/直连并保留原 Cookie 会话', async () => {
+  vi.stubEnv('VITE_USE_MOCK', 'false');
+  resetAuthSessionForTest();
+  let failWithNetwork = false;
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith('/api/auth/login')) {
+      return Response.json({
+        user: { id: 'u_alice', username: 'alice', nickname: 'Alice', role: 'admin', createdAt: '2026-12-05T10:00:00+08:00' },
+        sessionId: 'sess_active',
+      });
+    }
+    if (url.endsWith('/api/auth/logout')) {
+      if (failWithNetwork) throw new TypeError('network down');
+      return Response.json({ error: { code: 'INTERNAL_ERROR', message: '服务暂不可用' } }, { status: 500 });
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  }));
+
+  const auth = useAuthSession();
+  expect((await auth.loginWithPassword('alice', 'Password123!')).ok).toBe(true);
+  expect(auth.authMode.value).toBe('cookie');
+
+  const tokenRes = await auth.loginWithToken('any-token');
+  expect(tokenRes.ok).toBe(false);
+  expect(tokenRes.error).toBe('服务暂不可用');
+  expect(auth.authMode.value).toBe('cookie');
+  expect(auth.authenticated.value).toBe(true);
+  expect(auth.user.value?.id).toBe('u_alice');
+
+  failWithNetwork = true;
+  const openRes = await auth.connectWithoutToken();
+  expect(openRes.ok).toBe(false);
+  expect(openRes.error).toBe('网络连接失败，请稍后重试');
+  expect(auth.authMode.value).toBe('cookie');
+  expect(auth.authenticated.value).toBe(true);
+  expect(auth.user.value?.id).toBe('u_alice');
+  expect(getCategories).not.toHaveBeenCalled();
+  resetAuthSessionForTest();
+});
+
+it('ChatInlineDraftCard: 切换消息或草稿列表时中止（abort）旧 recordId 的在途重复检查请求', async () => {
+  vi.stubEnv('VITE_USE_MOCK', 'false');
+  vi.mocked(getCategories).mockResolvedValue([]);
+  const pending = Promise.withResolvers<Awaited<ReturnType<typeof listTransactions>>>();
+  let capturedSignal: AbortSignal | undefined;
+  vi.mocked(listTransactions).mockImplementation(async (_params, signal) => {
+    capturedSignal = signal;
+    return pending.promise;
+  });
+
+  const drafts = [{ rawText: '星河奶茶 18', amount: 18, merchant: '星河奶茶', occurredAt: '2026-12-05T12:00:00+08:00', direction: 'expense' as const, confidence: 0.9, modality: 'text' as const, sourceRef: null }];
+  const states1 = [
+    { recordId: 'r_abort_1', idempotencyKey: 'k_abort_1', rawText: '星河奶茶 18', amount: '18', merchant: '星河奶茶', occurredAt: '2026-12-05T12:00', occurredAtTouched: true, direction: 'expense' as const, modality: 'text' as const, sourceRef: null, saving: false, error: null, result: null, voided: false },
+  ];
+  const { h, defineComponent, shallowRef } = await import('vue');
+  const currentStates = shallowRef(states1);
+  const Host = defineComponent({ render: () => h(ChatInlineDraftCard, { drafts, states: currentStates.value, messageId: 'm_abort' }) });
+  const mounted = mountUi(Host, {});
+  try {
+    await settle();
+    const clickTask = dispatch(allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).includes('确认入库'))!, 'click');
+    await nextTick();
+    expect(capturedSignal).toBeDefined();
+    expect(capturedSignal!.aborted).toBe(false);
+
+    currentStates.value = [
+      { recordId: 'r_abort_2', idempotencyKey: 'k_abort_2', rawText: '全新草稿 30', amount: '30', merchant: '新店', occurredAt: '2026-12-05T13:00', occurredAtTouched: true, direction: 'expense', modality: 'text', sourceRef: null, saving: false, error: null, result: null, voided: false },
+    ];
+    await nextTick();
+    expect(capturedSignal!.aborted).toBe(true);
+
+    pending.resolve({
+      filter: { categoryId: null, categoryIds: null, from: null, to: null, direction: null, entryType: 'all', keyword: null },
+      summary: { expenseCents: 1800, incomeCents: 0, count: 1 },
+      items: [
+        { id: 'tx_dup_aborted', direction: 'expense', amountCents: 1800, merchant: '星河奶茶', occurredAt: '2026-12-05T12:00:00+08:00', occurredDate: '2026-12-05', category: null, categoryConfidence: null, sourceModality: 'text', sourceRef: null, status: 'confirmed', anomalyFlag: false },
+      ],
+      page: { limit: 100, hasMore: false, nextCursor: null },
+      meta: { unit: 'cent', isEmpty: false },
+    });
+    await clickTask;
+    await settle();
+    expect(visibleText(mounted.root)).not.toContain('这笔可能已入账');
+    expect(visibleText(mounted.root)).toContain('确认入库');
+  } finally {
+    mounted.unmount();
+  }
+});

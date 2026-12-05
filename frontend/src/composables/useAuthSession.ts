@@ -45,10 +45,7 @@ function applyStatusResponse(res: AuthStatusResponse): void {
   }
   authenticated.value = false; authMode.value = 'guest'; user.value = null; sessionId.value = null;
   displayName.value = '未登录';
-  if (res.authRequired) {
-    activeTab.value = res.hasAccounts || !res.allowRegister ? 'login' : 'register';
-    modalOpen.value = true;
-  }
+  if (res.authRequired) { activeTab.value = res.hasAccounts || !res.allowRegister ? 'login' : 'register'; modalOpen.value = true; }
 }
 
 /** 重置认证会话态（供单元测试隔离调用）。 */
@@ -117,47 +114,47 @@ export function useAuthSession() {
     catch (err: unknown) { return { ok: false, error: err instanceof Error ? err.message : '注册失败，请检查输入。' }; }
   }
 
-  async function loginWithToken(rawToken: string): Promise<{ ok: boolean; error?: string }> {
-    const trimmed = rawToken.trim();
-    if (!trimmed) return { ok: false, error: '请输入部署者提供的访问令牌，或使用免密直连。' };
-    authSeq += 1;
-    try {
-      // Cookie 会话优先于 Bearer；切换令牌前必须先注销，否则错误令牌会被旧 Cookie 放行。
-      if (!isMock.value && authMode.value === 'cookie') await logoutSessionApi().catch(() => {});
-      setAccessToken(trimmed);
-      if (!isMock.value) await getCategories();
-      authenticated.value = true; authMode.value = 'token'; ready.value = true;
-      user.value = null; sessionId.value = null; sessions.value = []; displayName.value = '服务令牌会话';
-      statusHint.value = ''; modalOpen.value = false;
-      return { ok: true };
-    } catch (err: unknown) {
-      setAccessToken(''); authenticated.value = false; authMode.value = 'guest'; user.value = null; sessionId.value = null; sessions.value = []; displayName.value = '未登录';
-      return { ok: false, error: err instanceof Error ? err.message : '访问令牌校验失败，请核对。' };
+  /** 切到令牌/直连前先注销 Cookie；仅忽略 UNAUTHORIZED（会话本已失效），其余错误保留原会话。 */
+  async function clearCookieBeforeSwitch(): Promise<string | null> {
+    if (isMock.value || authMode.value !== 'cookie') return null;
+    try { await logoutSessionApi(); return null; } catch (err: unknown) {
+      return (err as { code?: unknown })?.code === 'UNAUTHORIZED' ? null : (err instanceof Error ? err.message : '注销当前会话失败，请稍后重试。');
     }
   }
 
-  async function connectWithoutToken(): Promise<{ ok: boolean; error?: string }> {
+  function resetGuestState(): void {
+    authenticated.value = false; authMode.value = 'guest'; user.value = null; sessionId.value = null; sessions.value = []; displayName.value = '未登录';
+  }
+
+  async function switchToTokenMode(token: string, label: string, fallbackErr: string): Promise<{ ok: boolean; error?: string }> {
+    const logoutErr = await clearCookieBeforeSwitch();
+    if (logoutErr) return { ok: false, error: logoutErr };
     authSeq += 1;
     try {
-      if (!isMock.value && authMode.value === 'cookie') await logoutSessionApi().catch(() => {});
-      setAccessToken('');
+      setAccessToken(token);
       if (!isMock.value) await getCategories();
       authenticated.value = true; authMode.value = 'token'; ready.value = true;
-      user.value = null; sessionId.value = null; sessions.value = []; displayName.value = isMock.value ? '演示直连' : '免密直连会话';
-      statusHint.value = ''; modalOpen.value = false;
-      return { ok: true };
+      user.value = null; sessionId.value = null; sessions.value = []; displayName.value = label;
+      statusHint.value = ''; modalOpen.value = false; return { ok: true };
     } catch (err: unknown) {
-      if (!isMock.value) { authenticated.value = false; authMode.value = 'guest'; user.value = null; sessionId.value = null; sessions.value = []; displayName.value = '未登录'; }
-      return { ok: false, error: err instanceof Error ? err.message : '当前服务启用了访问鉴权，请先登录。' };
+      if (!isMock.value || token) { setAccessToken(''); resetGuestState(); }
+      return { ok: false, error: err instanceof Error ? err.message : fallbackErr };
     }
   }
+
+  function loginWithToken(rawToken: string): Promise<{ ok: boolean; error?: string }> {
+    const trimmed = rawToken.trim();
+    return trimmed ? switchToTokenMode(trimmed, '服务令牌会话', '访问令牌校验失败，请核对。') : Promise.resolve({ ok: false, error: '请输入部署者提供的访问令牌，或使用免密直连。' });
+  }
+
+  const connectWithoutToken = (): Promise<{ ok: boolean; error?: string }> =>
+    switchToTokenMode('', isMock.value ? '演示直连' : '免密直连会话', '当前服务启用了访问鉴权，请先登录。');
 
   function loginAsDemo(nickname: string): { ok: boolean; error?: string } {
     const clean = [...nickname.trim()].slice(0, 20).join('');
     if (!clean) return { ok: false, error: '请输入演示账号昵称。' };
     authenticated.value = true; authMode.value = 'demo'; displayName.value = clean;
-    statusHint.value = ''; modalOpen.value = false;
-    return { ok: true };
+    statusHint.value = ''; modalOpen.value = false; return { ok: true };
   }
 
   async function loadSessions(): Promise<void> {

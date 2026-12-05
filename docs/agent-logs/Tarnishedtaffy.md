@@ -1111,3 +1111,18 @@
 - **验证**：`pnpm install --frozen-lockfile`、`pnpm --filter @gduf/backend typecheck`、`lint`、全量 `test`（45 文件 / 460 用例）均通过；并发登录、并发注册与限流器预占用例已覆盖
 - **人工审核**：待另一位协作者复核（作者不能自审）
 - **遗留问题**：多实例共享限流仍为后续项，单实例内已覆盖并发突发
+
+### LOG-Tarnishedtaffy-20261205-33
+
+- **时间**：2026-12-05 23:10（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：frontend 测试 / `fix/pr150-assertion` / PR [#150](https://github.com/Tarnishedtaffy/2026gdufai/pull/150)（reviewer 追加修复提交）
+- **任务**：按 PR #150 审查结论修复 `app-audit-r3-fixes.test.ts` 中无法观测 `getCategories` 的 `categoriesCalls` 断言
+- **代理做了什么**：
+  - 移除 `categoriesCalls` 计数与 `/api/categories` 的 fetch 分支；
+  - 将断言改为 `expect(getCategories).not.toHaveBeenCalled()`；
+  - 保留 500 与网络异常两条路径的 `authMode` / `authenticated` / `user` 断言
+- **决策**：只做最小测试修复，不改 PR #150 的实现代码；修复提交直接追加到作者分支，由作者复核后合并
+- **验证**：`pnpm --filter frontend exec vitest run app-audit-r3-fixes.test.ts`：1 文件 / 8 用例通过
+- **人工审核**：已请求 PR #150 作者 `mianyoubiaoqing` 复核并合并；reviewer 不自行合并
+- **遗留问题**：无
