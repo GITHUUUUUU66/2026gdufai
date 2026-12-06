@@ -1170,3 +1170,19 @@
 - **验证**：`git diff --check`；#156 运行 typecheck 与后端鉴权回归；#152 为纯文档变更，检查无冲突标记
 - **人工审核**：待 PR 作者/协作者复核后按团队流程合并
 - **遗留问题**：两个 PR 均未合并；#152 的 `#6` 留证与真机验收口径仍待团队确认
+
+### LOG-Tarnishedtaffy-20261206-36
+
+- **时间**：2026-12-06 14:30（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M1、前端测试 / `fix/attachment-mime-consistency`、`fix/frontend-test-setup-globals` / PR [#165](https://github.com/Tarnishedtaffy/2026gdufai/pull/165)、[#166](https://github.com/Tarnishedtaffy/2026gdufai/pull/166)
+- **任务**：修复 #163 空 MIME / `.jpeg` 前后端校验不一致，以及 #164 前端测试全局 DOM 桩泄漏
+- **关键提示词**：「开始着手修复这两个issue的bug 注意冲突 修复完不要立马合并 请求至少一个其他人审议后才能合并」「执行前先检查当前pr和issue是否覆盖这个方面的问题」
+- **代理做了什么**：
+  - #163：后端 `EXT_TO_MEDIA` 补 `.jpeg`；`saveCaptureUpload` 在空、`application/octet-stream`、`text/plain` MIME 时按 `fileName` 扩展名推断，再走原有 MIME 白名单与魔数校验；上传路由传 `fileEntry.name`
+  - #163：补前端空 MIME `.jpeg`、后端单元与真实 multipart 路由回归
+  - #164：`test-setup.ts` 增加 `afterEach(() => vi.unstubAllGlobals())`，占位类具名并注释；新增隔离测试
+- **决策**：两个改动分别开 PR，均从 `main@19f8f46` 拉分支；代码文件不重叠，日志条目由两个 PR 共用同一条会话记录以避免日志文件冲突；不合并，等待他人 review
+- **验证**：#163 分支 `pnpm -r typecheck` / `lint` / `test` 全绿（backend 46 文件 462 项、frontend 38 文件 213 项）；#164 分支 `pnpm -r typecheck` / `lint` 与 `pnpm --filter frontend test` 全绿（frontend 39 文件 215 项）
+- **人工审核**：#165 已请求 @mianyoubiaoqing，#166 已请求 @ONFAIL；均未合并
+- **遗留问题**：#165 / #166 需至少一位其他协作者 review 后再合并；若先合并其中一条，另一条需按日志条目顺序复核
