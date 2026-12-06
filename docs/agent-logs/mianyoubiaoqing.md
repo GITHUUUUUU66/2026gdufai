@@ -567,3 +567,26 @@
   - `VITE_USE_MOCK=false pnpm --filter frontend build`：192 modules 生产构建通过，且 `dist/index.html` 已包含内联 `rel="icon"`。
 - **人工审核**：待推送并创建 PR（关联 `Closes #153`），已单列前端共享/框架组件文件并 `@Tarnishedtaffy`、`@ONFAIL` 复核。
 - **遗留问题**：合入后需按 `#153` 要求在局域网手机端做一次复测确认。
+
+### LOG-mianyoubiaoqing-20261206-02
+
+- **时间**：2026-12-06 16:48（+08:00）
+- **工具/模型**：Antigravity / Gemini
+- **模块 / 分支 / PR**：前端对话渲染 & M1 智能记账 & 预算弹窗 / `fix/markdown-render-and-capture-p2` / 待建
+- **任务**：修复第 4 轮全量审计与真机视口实测发现的 AI 对话（含内联入库草稿上方）Markdown 原码直出（P1）、M1 抽取文本 Markdown 漏出防御，以及 `/capture` 与 `/budget` 3 项前端 P2/P3 问题。
+- **代理做了什么**：
+  - **零 `v-html` Markdown 渲染（P1）**：新增 `frontend/src/utils/markdown.ts`（支持标题、列表、引用、表格、围栏代码块、加粗/斜体/行内代码/链接，并在 `sanitizeHref` 放行站内 `/` 与 `http/https`、拦截 `javascript:`/`data:`）与 `frontend/src/components/chat/MarkdownText.vue`、`MarkdownInlines.vue`；`AssistantCard.vue` 对 `assistant` 非 error 消息（含 `kind === 'drafts'` 入库草稿上方提示）启用渲染，用户与错误消息保留纯文本；
+  - **M1 纯文本约束与清洗**：更新 `backend/src/modules/capture/prompts/{extract-receipt,extract-text}.ts` 要求 `rawText`/`merchant` 输出纯文本，在 `normalizers.ts` 新增 `stripInlineMarkdown()` 并接入 `normalizeMerchant()` 与 `schema.ts`；
+  - **`/capture` P2 + `step="1"` 修复**：`CaptureView.vue` 的 `watch(snapshot.phase)` 在非 `empty` 时自动关闭录入表单，使页内悬浮窗跳入草稿可即时显示；移除 `hasManual` 误触发跳过解析的问题，新增 `applyManualCaptureOverrides()` 让金额留空但填了商户/方向/时间时仍先解析再覆盖辅助字段；`#cap-time` 补齐 `step="1"`；
+  - **`/budget` 弹窗修复**：`BudgetView.vue` 移除 `:open="dialogOpen"` 与 `showModal()` 混用并增加 `.budget-dialog` `max-height` 与 `overflow-y: auto` 滚动保护，同步调整 `frontend/app-budget.test.ts` 初始断言；
+  - **回归测试**：新增 `frontend/app-markdown-render.test.ts` 4 项用例，并在 `backend/test/capture/text-extraction.test.ts` 新增 1 项剥离标记测试。
+- **决策**：
+  - 全程采用 AST/Token 驱动 + Vue 纯文本插值，严守 `bugtest.test.ts` 全站零 `v-html`/`innerHTML` 与单文件 `<= 200` 行、`app-assistant-window.test.ts` `<= 185` 行门禁。
+- **验证**：
+  - `git diff --check` 无空白或格式告警；所有新增/修改前端文件严格 `<= 200` 行（`CaptureView.vue` 197 行、`BudgetView.vue` 194 行、`markdown.ts` 143 行、`MarkdownText.vue` 50 行、`MarkdownInlines.vue` 21 行、`AssistantCard.vue` 62 行）；
+  - `pnpm -r typecheck`、`pnpm -r lint` 均通过；
+  - `pnpm --filter @gduf/backend exec vitest run --maxWorkers=2`：48 文件 / 476 项通过（含 `text-extraction.test.ts` 新增 Markdown 剥离用例）；
+  - `pnpm --filter frontend exec vitest run --maxWorkers=2`：41 文件 / 222 项通过（含 `bugtest.test.ts`、`app-budget.test.ts` 与 `app-markdown-render.test.ts` 新增 4 项）；
+  - `VITE_USE_MOCK=false pnpm --filter frontend build`：203 modules 生产构建通过。
+- **人工审核**：待推送并创建 PR，已单列前端共享组件/视图与 M1 提示词/清洗文件并 `@Tarnishedtaffy`、`@ONFAIL` 复核。
+- **遗留问题**：无。

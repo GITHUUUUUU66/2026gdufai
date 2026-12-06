@@ -26,12 +26,12 @@ export const followupRoundByKey = new Map<string, number>();
 
 export function findCategoryByNameAndKind(name: string, kind: Direction): CategoryItem {
   for (const cat of MOCK_CATEGORIES) {
-    if (cat.name === name && cat.kind === kind) {
+    if (cat.name === name && cat.kind !== 'liability' && cat.kind === kind) {
       return cat;
     }
   }
   for (const cat of MOCK_CATEGORIES) {
-    if (cat.kind === kind) {
+    if (cat.kind !== 'liability' && cat.kind === kind) {
       return cat;
     }
   }
@@ -90,7 +90,11 @@ function persistNeutralRefund(
 export function evaluateRefund(record: ImportRecord, amount: number, occurredAt: string): ImportResultItem {
   const amountCents = yuanToCents(String(amount)) ?? 0;
   const incomeCat = findCategoryByNameAndKind('其他收入', 'income');
-  const categoryRef: ImportCategoryRef = { id: incomeCat.id, name: incomeCat.name, kind: incomeCat.kind };
+  const categoryRef: ImportCategoryRef = {
+    id: incomeCat.id,
+    name: incomeCat.name,
+    kind: incomeCat.kind === 'income' ? 'income' : 'expense'
+  };
   const round = followupRoundByKey.get(record.idempotencyKey) ?? 0;
 
   const original = record.originalTransactionId

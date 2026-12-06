@@ -237,7 +237,8 @@ export async function registerCaptureRoutes(
     const outcome = await saveCaptureUpload({
       uploadDir: app.config.uploadDir,
       bytes,
-      mimeType: fileEntry.type
+      mimeType: fileEntry.type,
+      fileName: fileEntry.name
     });
     if (!outcome.ok) {
       throw mapCaptureFailureToAppError(outcome.failure, 'upload');

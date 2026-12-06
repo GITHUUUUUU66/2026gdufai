@@ -68,7 +68,7 @@ function evaluateRecord(record: ImportRecord): ImportResultItem {
 
   const effectiveDirection: Direction = record.direction ?? 'expense';
   const cat = inferCategory(record, effectiveDirection);
-  const categoryRef = { id: cat.id, name: cat.name, kind: cat.kind };
+  const categoryRef = { id: cat.id, name: cat.name, kind: cat.kind === 'income' ? ('income' as const) : ('expense' as const) };
 
   if (feedback.length > 0) {
     const nextRound = (followupRoundByKey.get(record.idempotencyKey) ?? 0) + 1;

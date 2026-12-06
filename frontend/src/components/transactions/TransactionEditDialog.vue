@@ -42,7 +42,7 @@ watch(() => [props.open, props.transaction] as const, async ([isOpen, tx]) => {
   if (!isOpen || !tx) return;
   merchant.value = isPlaceholderMerchant(tx.merchant) ? '' : (tx.merchant ?? '');
   amountYuan.value = toYuanInput(tx.amountCents);
-  categoryId.value = tx.category?.id ?? props.categories[0]?.id ?? null;
+  categoryId.value = tx.category?.id ?? props.categories.find(c => c.kind === tx.direction && c.isActive)?.id ?? null;
   occurredAt.value = toDatetimeLocal(tx.occurredAt) || deviceDateTimeLocal();
   error.value = null;
   confirmVoid.value = false;

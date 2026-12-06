@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import { mockGetRecordingProgress, mockGetStats } from '../src/mock/stats';
 import { mockListTransactions } from '../src/mock/db';
 import { mockMonthlyAudit } from '../src/mock/audit';
+import { mockLiabilityBalance } from '../src/mock/liability';
 import { createRenderer, defineComponent, h, nextTick, shallowRef } from 'vue';
 import { createMemoryHistory } from 'vue-router';
 import type { CaptureDraft } from '@gduf/capture-flow';
@@ -135,6 +136,9 @@ export function mountUi(component: Parameters<typeof renderer.createApp>[0], pro
 /** 记账提交流程测试将首页读取和导入请求分开。 */
 export function stubCaptureFetch(client: typeof fetch) {
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes('/api/stats/liability-balance')) {
+      return Promise.resolve(Response.json(mockLiabilityBalance()));
+    }
     if (String(input).includes('/api/stats/recording-progress')) {
       return Promise.resolve(Response.json(mockGetRecordingProgress()));
     }

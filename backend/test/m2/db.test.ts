@@ -42,18 +42,19 @@ describe('数据库迁移与种子', () => {
     db.close();
   });
 
-  it('种子写入 13 个预设类别，支出 9 / 收入 4', () => {
+  it('种子写入 15 个预设类别，支出 9 / 收入 4 / 负债 3', () => {
     const db = openDatabase(':memory:');
     seedCategories(db);
     const row = db
       .prepare(
-        "SELECT COUNT(*) AS total, SUM(kind = 'expense') AS expense, SUM(kind = 'income') AS income FROM categories WHERE is_preset = 1"
+        "SELECT COUNT(*) AS total, SUM(kind = 'expense') AS expense, SUM(kind = 'income') AS income, SUM(kind = 'liability') AS liability FROM categories WHERE is_preset = 1"
       )
-      .get() as { total: number; expense: number; income: number };
-    expect(row.total).toBe(13);
+      .get() as { total: number; expense: number; income: number; liability: number };
+    expect(row.total).toBe(15);
     expect(row.expense).toBe(9);
-    expect(row.income).toBe(4);
-    expect(PRESET_CATEGORIES).toHaveLength(13);
+    expect(row.income).toBe(3);
+    expect(row.liability).toBe(3);
+    expect(PRESET_CATEGORIES).toHaveLength(15);
     db.close();
   });
 

@@ -86,7 +86,7 @@ flowchart LR
 | 模块 | 负责 | 不负责 | 对外接口 |
 |---|---|---|---|
 | M1 capture | 语音转写、OCR、字段抽取、组装批次、把 `feedback` 转成话术 | 分类、入库、去重、追问轮次 | 调用 M2 导入接口 |
-| M2 ledger | 校验、分类、入库、追问状态机、统计、账单一览、类别管理、月度收支异常审计 | 自然语言解析、话术、UI | `POST /api/transactions/import`、`GET /api/stats`、`GET /api/transactions`、`/api/categories`、`GET /api/audit/monthly` |
+| M2 ledger | 校验、分类、入库、追问状态机、统计（含当前负债）、账单一览、类别管理、月度收支异常审计 | 自然语言解析、话术、UI | `POST /api/transactions/import`、`GET /api/stats`、`GET /api/stats/liability-balance`、`GET /api/transactions`、`/api/categories`、`GET /api/audit/monthly` |
 | M3 assistant / query | 服务端 `POST /api/assistant/chat` 基于 Responses API（`store: false`）执行多轮对话与工具编排；离线/Mock 模式由前端 `query.ts` 规则兜底 | 不自行做金额聚合、时间换算或直接写库 | `POST /api/assistant/chat`（契约 §2.13） |
 | M4 budget | 预算 CRUD、超支判断、通知 | 账单入库、统计口径 | `GET /api/budgets` 等 |
 | frontend | 页面、交互、图表 | 业务计算 | — |
@@ -96,7 +96,7 @@ flowchart LR
 - 数据库：SQLite 单文件，容器内路径通过 `DATABASE_PATH` 配置，挂载到卷持久化。
 - 金额：入库为整数分；M1 入站的元在 M2 校验阶段转换，转换只发生这一处。
 - 时间：存 ISO-8601 字符串（带 `+08:00`）并冗余 `occurred_date` 用于统计；统计时区 `Asia/Shanghai`。
-- 预设类别 ID 1–13 固定，由 seed 脚本写入；前端与话术通过 `GET /api/categories` 获取。
+- 预设类别 ID 固定：支出 1–8、收入 9–11 与 13、负债 12/16/17，由 seed 脚本写入；自定义类别从 18 起；前端与话术通过 `GET /api/categories` 获取。
 - 上传文件（语音/图片）落盘到 `UPLOAD_DIR`，数据库只存相对路径（`sourceRef`）。
 
 ## 5. 待定事项
@@ -110,3 +110,4 @@ flowchart LR
 | 通知渠道（邮件 / QQ 机器人） | M4 | — |
 | 游戏化形态（宠物 / 种树） | `mianyoubiaoqing` | 第二周 |
 | 收支异常审计 | M2 + `mianyoubiaoqing` | **已落地**：月度类别级为契约 v1.13 §2.15 只读聚合；单笔消费异常 v1.16 起写入 `anomalyFlag` / `anomalyReason`（导入/PATCH 重算，不回填历史） |
+| 负债类别与当前负债余额 | M2 + reviewer | **已落地 v1.17**：类别 `kind='liability'`（贷款 12 / 借款 16 / 本金还款 17），贷款到账 `entry_type='loan'`、本金还款 `repayment` 中性；`GET /api/stats/liability-balance` 按未结清剩余本金返回总额与贷款/借款拆分（契约 §2.16，#158） |

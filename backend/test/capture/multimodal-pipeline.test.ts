@@ -122,6 +122,35 @@ describe('M1 第三阶段：受控上传存储与语音/小票流水线', () => 
     }
   });
 
+  it('空 MIME 时按扩展名兜底，.jpeg 与 .jpg 产出相同规范类型', async () => {
+    const uploadDir = await makeUploadDir();
+
+    const savedJpeg = await saveCaptureUpload({
+      uploadDir,
+      bytes: JPEG_BYTES,
+      mimeType: '',
+      fileName: 'receipt.jpeg',
+      now: new Date('2026-11-19T10:00:00+08:00')
+    });
+    expect(savedJpeg.ok).toBe(true);
+    if (savedJpeg.ok) {
+      expect(savedJpeg.upload.sourceRef).toMatch(/^uploads\/2026\/11\/.+\.jpg$/);
+      expect(savedJpeg.upload.mimeType).toBe('image/jpeg');
+      expect(savedJpeg.upload.modality).toBe('image');
+    }
+
+    const unsupported = await saveCaptureUpload({
+      uploadDir,
+      bytes: Buffer.from('not-an-image'),
+      mimeType: '',
+      fileName: 'receipt.pdf'
+    });
+    expect(unsupported).toEqual({
+      ok: false,
+      failure: expect.objectContaining({ code: 'UPLOAD_UNSUPPORTED_TYPE' })
+    });
+  });
+
   it('语音 ASR 接入同一抽取链路，保留 modality=voice 与受控 sourceRef，空转写与上游失败显式报错', async () => {
     const uploadDir = await makeUploadDir();
     const savedAudio = await saveCaptureUpload({

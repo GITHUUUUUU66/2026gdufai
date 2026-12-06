@@ -23,6 +23,7 @@ export interface AssistantChatSession {
   isMock: boolean; mode: Ref<'query' | 'capture'>; input: Ref<string>; busy: Ref<boolean>;
   messages: Ref<AssistantMessage[]>; sessions: Ref<ChatThread[]>; activeSessionId: Ref<string>;
   send: (preset?: string, prepareDrafts?: (drafts: CaptureDraft[]) => void | boolean) => Promise<void>;
+  sendQuery: (preset?: string, prepareDrafts?: (drafts: CaptureDraft[]) => void | boolean) => Promise<void>;
   sendAttachment: (file: File, caption?: string, prepareDrafts?: (drafts: CaptureDraft[]) => void | boolean) => Promise<void>;
   newThread: () => void; selectThread: (id: string) => void; deleteThread: (id: string) => void;
   reset: () => void;
@@ -109,12 +110,16 @@ export function createAssistantChat(
     finally { if (run === runId) busy.value = false; }
   }
 
-  async function send(preset?: string, prep?: (d: CaptureDraft[]) => void | boolean): Promise<void> {
+  async function sendWithMode(
+    preset: string | undefined,
+    prep: ((d: CaptureDraft[]) => void | boolean) | undefined,
+    effectiveMode: 'query' | 'capture',
+  ): Promise<void> {
     const text = (preset ?? input.value).trim();
     if (busy.value || !text) return;
     if (!preset) input.value = '';
     await runTask(text, async (run, signal) => {
-      if (mode.value === 'capture' && !isMock) {
+      if (effectiveMode === 'capture' && !isMock) {
         const drafts = await recognize(text, signal);
         if (run === runId) deliverDrafts(drafts, `已为你生成 ${drafts.length} 条待确认草稿，可直接核对入库：`, run, prep);
       } else if (!isMock) {
@@ -122,7 +127,7 @@ export function createAssistantChat(
         if (run !== runId) return;
         if (Array.isArray(res.drafts) && res.drafts.length > 0) deliverDrafts(res.drafts, res.reply, run, prep);
         else pushMsg({ role: 'assistant', kind: 'answer', text: res.reply });
-      } else if (mode.value === 'capture' || looksLikeCaptureIntent(text)) {
+      } else if (effectiveMode === 'capture' || looksLikeCaptureIntent(text)) {
         deliverDrafts([parseLocalCaptureText(text, deviceDateKey())], '已为你解析出 1 条待确认草稿，可在下方直接修改并入库：', run, prep);
       } else {
         const plan = planLedgerQuery(text, await getCategories(), DEMO_TODAY);
@@ -133,6 +138,12 @@ export function createAssistantChat(
       }
     });
   }
+
+  const send = (preset?: string, prep?: (d: CaptureDraft[]) => void | boolean): Promise<void> =>
+    sendWithMode(preset, prep, mode.value);
+  /** 首页固定走查账，避免悬浮窗共享的 capture 模式影响首页输入。 */
+  const sendQuery = (preset?: string, prep?: (d: CaptureDraft[]) => void | boolean): Promise<void> =>
+    sendWithMode(preset, prep, 'query');
 
   async function sendAttachment(file: File, caption = '', prep?: (d: CaptureDraft[]) => void | boolean): Promise<void> {
     const note = caption.trim();
@@ -158,7 +169,7 @@ export function createAssistantChat(
 
   return {
     isMock, mode, input, busy, messages, sessions: threadStore.sessions, activeSessionId: threadStore.activeSessionId,
-    send, sendAttachment, newThread, selectThread, deleteThread, reset, resetAll, abort: cancel,
+    send, sendQuery, sendAttachment, newThread, selectThread, deleteThread, reset, resetAll, abort: cancel,
   };
 }
 

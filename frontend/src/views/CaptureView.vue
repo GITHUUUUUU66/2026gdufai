@@ -15,7 +15,7 @@ import CaptureConfirmDialogs from '../components/capture/CaptureConfirmDialogs.v
 import CaptureDraftCard from '../components/capture/CaptureDraftCard.vue';
 import CaptureRecognizer from '../components/capture/CaptureRecognizer.vue';
 import RecordingTree from '../components/capture/RecordingTree.vue';
-import { buildConfirmedEditTx, createSampleDrafts, draftFromRecord, withDefaultDeviceOccurredAt } from '../components/capture/capture-form';
+import { applyManualCaptureOverrides, buildConfirmedEditTx, createSampleDrafts, draftFromRecord, withDefaultDeviceOccurredAt } from '../components/capture/capture-form';
 import { usePossibleDuplicateReview } from '../components/capture/possibleDuplicate';
 import TransactionEditDialog from '../components/transactions/TransactionEditDialog.vue';
 
@@ -43,37 +43,40 @@ const recordedBatchId = computed(() => {
 });
 const isMock = isMockEnabled();
 const syncUntouchedTime = () => { if (!occurredAtTouched.value) occurredAtInput.value = deviceDateTimeLocal(); };
-watch(() => snapshot.value.phase, () => { discardRequested.value = false; discardAcknowledged.value = false; });
+watch(() => snapshot.value.phase, (phase) => { discardRequested.value = false; discardAcknowledged.value = false; if (phase !== 'empty') showEntry.value = false; });
 watch(showEntry, (visible) => { if (visible) syncUntouchedTime(); });
 const stopClockSync = subscribeDeviceDateRefresh(syncUntouchedTime);
 onMounted(syncUntouchedTime);
 onBeforeUnmount(() => { parseAbort?.abort(); stopClockSync(); });
 
-const hasManual = (amt: string) => Boolean(amt || merchantInput.value.trim() || occurredAtTouched.value || direction.value);
 function resetDeviceTime(): void { occurredAtInput.value = deviceDateTimeLocal(); occurredAtTouched.value = false; }
 function prepareManual(): Promise<void> | void {
   formError.value = null;
   const text = rawText.value.trim();
   const rawAmount = amountInput.value.trim();
   if (!text) { formError.value = '请填写原始文本。'; return; }
-  if (!hasManual(rawAmount)) {
+  const rawTime = parseDateTime(occurredAtInput.value);
+  if (occurredAtTouched.value && rawTime.error) { formError.value = rawTime.error; return; }
+  const customTime = occurredAtTouched.value ? rawTime.value : null;
+  const overrides = { merchant: merchantInput.value.trim() || null, direction: direction.value, occurredAt: customTime };
+  if (!rawAmount) {
     const today = deviceDateKey();
-    if (isMock) { acceptDrafts([parseLocalCaptureText(text, today)]); return; }
+    if (isMock) { acceptDrafts(applyManualCaptureOverrides([parseLocalCaptureText(text, today)], overrides)); return; }
     parsing.value = true; parseAbort?.abort(); const ctrl = new AbortController(); parseAbort = ctrl;
-    return recognize(text, ctrl.signal).then(drafts => { if (!ctrl.signal.aborted) acceptDrafts(drafts); })
+    return recognize(text, ctrl.signal).then(drafts => { if (!ctrl.signal.aborted) acceptDrafts(applyManualCaptureOverrides(drafts, overrides)); })
       .catch((err: unknown) => {
         if (ctrl.signal.aborted) return;
         if ((err as { code?: unknown })?.code === 'UNAUTHORIZED') { openAccessPanel(); formError.value = '请先验证访问令牌后再解析。'; return; }
-        acceptDrafts([parseLocalCaptureText(text, today)]);
+        acceptDrafts(applyManualCaptureOverrides([parseLocalCaptureText(text, today)], overrides));
       }).finally(() => { if (parseAbort === ctrl) parsing.value = false; });
   }
-  if (rawAmount && !/^\d+(?:\.\d{1,2})?$/.test(rawAmount)) { formError.value = '金额请填写最多两位小数的元数值，未知时留空。'; return; }
+  if (!/^\d+(?:\.\d{1,2})?$/.test(rawAmount)) { formError.value = '金额请填写最多两位小数的元数值，未知时留空。'; return; }
   const cents = yuanToCents(rawAmount);
-  if (rawAmount && (cents === null || !Number.isSafeInteger(cents))) { formError.value = '金额超出可处理范围，请核对。'; return; }
+  if (cents === null || !Number.isSafeInteger(cents)) { formError.value = '金额超出可处理范围，请核对。'; return; }
   syncUntouchedTime();
-  const time = parseDateTime(occurredAtInput.value);
-  if (time.error) { formError.value = time.error; return; }
-  acceptDrafts([{ amount: centsToYuanNumber(cents), merchant: merchantInput.value.trim() || null, occurredAt: time.value, direction: direction.value, confidence: null, rawText: rawText.value, modality: 'text', sourceRef: null }]);
+  const resolvedTime = customTime ?? parseDateTime(occurredAtInput.value);
+  if (typeof resolvedTime !== 'string' && resolvedTime.error) { formError.value = resolvedTime.error; return; }
+  acceptDrafts([{ amount: centsToYuanNumber(cents), ...overrides, occurredAt: typeof resolvedTime === 'string' ? resolvedTime : resolvedTime.value, confidence: null, rawText: rawText.value, modality: 'text', sourceRef: null }]);
 }
 function acceptDrafts(drafts: CaptureDraft[]): void { if (prepare(withDefaultDeviceOccurredAt(drafts))) { invalidRows.value = {}; formError.value = null; showEntry.value = false; } }
 function prepareSamples(): void { acceptDrafts(createSampleDrafts()); }
@@ -105,9 +108,7 @@ async function openEditConfirmed(row: CaptureSnapshot['records'][number]): Promi
 function onConfirmedPatched(updated: PatchedTransaction): void { patchConfirmed(updated); formError.value = `已修改账单 ${updated.id}（${updated.merchant ?? '未填商户'}）`; }
 function onConfirmedVoided(id: string): void { markVoided(id); formError.value = '已作废该账单'; }
 function reeditRejected(row: CaptureSnapshot['records'][number]): void {
-  if (snapshot.value.phase !== 'complete') return;
-  const rebuilt = draftFromRecord(row.record);
-  if (discard()) acceptDrafts([rebuilt]);
+  if (snapshot.value.phase === 'complete' && discard()) acceptDrafts([draftFromRecord(row.record)]);
 }
 defineExpose({ acceptDrafts });
 </script>
@@ -130,7 +131,7 @@ defineExpose({ acceptDrafts });
           <label for="cap-raw">原始文本<input id="cap-raw" v-model="rawText" placeholder="例如：中午吃饭花了 20 块" /></label>
           <label for="cap-amount">金额（元，留空自动解析）<input id="cap-amount" v-model="amountInput" inputmode="decimal" placeholder="24.50" /></label>
         </div>
-        <div class="date-row"><label class="date-field" for="cap-time"><span class="date-head">发生日期与时间（默认登录设备时间）<button type="button" class="sync-btn" @click="resetDeviceTime">同步此刻</button></span><input id="cap-time" v-model="occurredAtInput" type="datetime-local" @input="occurredAtTouched = true" @change="occurredAtTouched = true" /></label></div>
+        <div class="date-row"><label class="date-field" for="cap-time"><span class="date-head">发生日期与时间（默认登录设备时间）<button type="button" class="sync-btn" @click="resetDeviceTime">同步此刻</button></span><input id="cap-time" v-model="occurredAtInput" type="datetime-local" step="1" @input="occurredAtTouched = true" @change="occurredAtTouched = true" /></label></div>
         <details class="more-fields"><summary>更多选项（方向 / 商户）</summary>
           <div class="fields">
             <label for="cap-dir">收支方向<select id="cap-dir" v-model="direction"><option :value="null">自动推断/未知</option><option value="expense">支出</option><option value="income">收入</option></select></label>

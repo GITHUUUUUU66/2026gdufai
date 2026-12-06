@@ -759,3 +759,21 @@ ejected；
 - **验证**：`pnpm -r typecheck` 全绿；`pnpm -r lint` exit 0；`pnpm -r test` backend 41 文件 **417 例**、frontend 32 文件 **173 例**全通过；`VITE_USE_MOCK=false pnpm --filter frontend build` 通过（js 307.52 kB / css 93.13 kB）；`git diff --check` 无输出
 - **人工审核**：请 Tarnishedtaffy 复审
 - **遗留问题**：P3 索引优化、单笔异常与 `anomaly_flag` 写入、M3 对话工具接入
+
+### LOG-Z_Wen-20261206-03
+
+- **时间**：2026-12-06 15:20（+08:00）
+- **工具/模型**：DeepSeek Harness / deepseek-flash
+- **模块 / 分支 / PR**：M2（负债类别 v1.17）/ `feat/m2-liability` / #167
+- **任务**：处理 PR #167 静态评审的 1 个 P0、3 个 P1、1 个 P2
+- **关键提示词**：reviewer「当前不能合并：迁移链路有 1 个 P0 和 1 个 P1，类别/分类有 2 个 P1，另有 1 个 P2 文档问题」
+- **代理做了什么**：
+  - P0：`008_liability.sql` 的历史还款归类由类别 15 改为 **17**（本金还款），并修正 14/15 旧注释为 16/17；新增旧库升级测试（含未匹配 repayment）断言还款落到 17、外键检查为空、版本推进到 8
+  - P1：`backend/src/db/client.ts` 的外键检查移到 `COMMIT` 之前，违规时 `ROLLBACK`，不再出现「已写版本号但外键悬挂」
+  - P1：`categories.ts` 新增 `assertLiabilityCombination`（`loan/borrowing` 仅允许 `direction=income`），并把 `direction/liabilityType` 纳入预设保护（403 `CATEGORY_PRESET_PROTECTED`）；同步把错误组合用例从 201 改为 422
+  - P1：类别 12「贷款」关键词移除「借款/借到/借钱」，交由类别 16 命中；新增「借款」→ 类别 16 的导入测试
+  - P2：契约 §2.7 PATCH 字段补 `direction/liabilityType` 与约束规则、自定义类别 `kind` 允许 `liability`、示例 ID 改 18 起、§3 补回丢失的类别 13 行并删除重复行、关键词表与种子对齐
+- **决策**：`liabilityType` 与 `direction` 做组合校验而不是仅校验枚举；预设保护覆盖所有会改变负债语义的字段；迁移测试以「真实旧库 + 未匹配还款」为最小复现
+- **验证**：`pnpm --filter @gduf/backend typecheck` 0；backend **48 文件/471 例**全过（新增迁移/借款分类/预设保护用例）；`git diff --check` 干净
+- **人工审核**：请 Tarnishedtaffy 复审 #167
+- **遗留问题**：契约 v1.17 仍需在 issue #158 冻结；前端 mock 与 `liability-balance` 的借款/贷款拆分依赖 mock 数据中的类别 16

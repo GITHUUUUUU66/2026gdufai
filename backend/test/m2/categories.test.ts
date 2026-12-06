@@ -28,11 +28,12 @@ describe('GET /api/categories', () => {
   it('返回全部预设类别及收支分布', () => {
     expect(response.statusCode).toBe(200);
     const items = response.json() as Array<{ id: number; kind: string; isPreset: boolean; color: string }>;
-    expect(items).toHaveLength(13);
+    expect(items).toHaveLength(15);
     expect(items.filter((item) => item.kind === 'expense')).toHaveLength(9);
-    expect(items.filter((item) => item.kind === 'income')).toHaveLength(4);
+    expect(items.filter((item) => item.kind === 'income')).toHaveLength(3);
+    expect(items.filter((item) => item.kind === 'liability')).toHaveLength(3);
     expect(items.every((item) => item.isPreset)).toBe(true);
     expect(items[0]).toMatchObject({ id: 1, color: '#F97316' });
-    expect(items.find((item) => item.id === 12)).toMatchObject({ name: '贷款', kind: 'income' });
+    expect(items.find((item) => item.id === 12)).toMatchObject({ name: '贷款', kind: 'liability' });
   });
 });

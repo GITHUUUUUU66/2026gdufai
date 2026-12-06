@@ -9,7 +9,7 @@ export interface GalaxyDust {
 
 export interface TxStarNode {
   id: string; label: string; categoryName: string; amountText: string; date: string;
-  direction: 'expense' | 'income'; entryType: 'normal' | 'refund' | 'repayment';
+  direction: 'expense' | 'income'; entryType: 'normal' | 'refund' | 'repayment' | 'loan';
   x: number; y: number; z: number; weight: number; rgb: string; matchedId: string | null;
 }
 

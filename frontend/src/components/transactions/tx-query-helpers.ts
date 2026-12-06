@@ -18,8 +18,8 @@ export interface TimeFilterState {
 }
 
 export const SOURCE_LABELS: Record<TransactionItem['sourceModality'], string> = { text: '文字', voice: '语音', image: '图片' };
-export const ENTRY_LABELS = { normal: '普通收支', refund: '退款', repayment: '还款' } as const;
-export const ENTRY_FILTER_LABELS = { all: '全部类型', normal: '仅正常', refund: '退款', repayment: '还款' } as const;
+export const ENTRY_LABELS = { normal: '普通收支', refund: '退款', repayment: '还款', loan: '贷款到账' } as const;
+export const ENTRY_FILTER_LABELS = { all: '全部类型', normal: '仅正常', refund: '退款', repayment: '还款', loan: '贷款到账' } as const;
 export const SORT_LABELS: Record<SortMode, string> = {
   time_desc: '时间 ↓', amount_desc: '金额 ↓', time_asc: '时间 ↑', amount_asc: '金额 ↑',
 };
@@ -142,7 +142,7 @@ export function isSlashFocusEvent(e: KeyboardEvent): boolean {
 export function useTransactionsList(openAccessPanel: () => void, onResetSelection: () => void) {
   const { categories, loadCategories } = useCategories();
   const selectedCategoryIds = ref<number[]>([]);
-  const selectedEntryType = ref<'all' | 'normal' | 'refund' | 'repayment'>('all');
+  const selectedEntryType = ref<'all' | 'normal' | 'refund' | 'repayment' | 'loan'>('all');
   const keyword = ref('');
   const timeFilter = ref<TimeFilterState>(createDefaultTimeFilter());
   const filterOpen = ref(false);

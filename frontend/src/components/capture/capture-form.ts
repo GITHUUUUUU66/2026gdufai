@@ -85,7 +85,14 @@ export function applyConfirmedEditToSnapshot(
         direction: updated.direction, occurredAt: updated.occurredAt,
       },
       result: row.result
-        ? { ...row.result, direction: updated.direction, occurredAt: updated.occurredAt, category: updated.category }
+        ? {
+            ...row.result,
+            direction: updated.direction,
+            occurredAt: updated.occurredAt,
+            category: updated.category
+              ? { ...updated.category, kind: updated.category.kind as 'expense' | 'income' }
+              : null
+          }
         : row.result,
     } : row),
   };
@@ -103,4 +110,17 @@ export function draftFromRecord(record: CaptureDraft): CaptureDraft {
     modality: record.modality,
     sourceRef: record.sourceRef,
   };
+}
+
+/** 仅填部分辅助字段而金额留空走解析后，将用户手工指定字段回填进草稿。 */
+export function applyManualCaptureOverrides(
+  drafts: CaptureDraft[],
+  overrides: { merchant: string | null; direction: CaptureDraft['direction']; occurredAt: string | null },
+): CaptureDraft[] {
+  return drafts.map(draft => ({
+    ...draft,
+    merchant: overrides.merchant ?? draft.merchant,
+    direction: overrides.direction ?? draft.direction,
+    occurredAt: overrides.occurredAt ?? draft.occurredAt,
+  }));
 }

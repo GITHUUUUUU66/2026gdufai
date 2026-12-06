@@ -87,8 +87,8 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
       <label class="field">
         <span>记录类型</span>
         <select id="tx-entry-select" v-model="selectedEntryType" @change="fetchList(true)">
-          <option value="all">全部（含退款/还款）</option><option value="normal">仅正常</option>
-          <option value="refund">退款</option><option value="repayment">还款</option>
+          <option value="all">全部（含退款/还款/贷款）</option><option value="normal">仅正常</option>
+          <option value="refund">退款</option><option value="repayment">还款</option><option value="loan">贷款到账</option>
         </select>
       </label>
       <label class="field">
@@ -127,7 +127,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
             <summary class="tx-summary">
               <span class="tx-main">
                 <span class="cat-pill" :style="{ '--cat-color': tx.category?.color ?? 'var(--color-cat-fallback)' }">{{ tx.category?.name ?? '未分类' }}</span>
-                <span v-if="tx.entryType && tx.entryType !== 'normal'" class="neutral-badge">不计收支{{ tx.settledAt ? ' · 已结清' : '' }}</span>
+                <span v-if="tx.entryType && tx.entryType !== 'normal'" class="neutral-badge">{{ tx.entryType === 'loan' ? '贷款到账' : '不计收支' }}{{ tx.settledAt ? ' · 已结清' : '' }}</span>
                 <span v-if="tx.anomalyFlag" class="anomaly-badge">单笔异常</span>
                 <strong>{{ formatMerchantDisplay(tx).label }}</strong>
                 <span v-if="formatMerchantDisplay(tx).isDefaulted" class="defaulted-tag">未填商户</span>
@@ -135,7 +135,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer); if (typeof
               <span class="tx-meta">
                 <span class="time">{{ tx.occurredDate }}</span>
                 <AmountText :cents="tx.amountCents" :direction="tx.direction" />
-                <button type="button" class="edit-mini" :disabled="(tx.entryType ?? 'normal') !== 'normal'" :title="(tx.entryType ?? 'normal') !== 'normal' ? '中性记录不可直接编辑' : '编辑账单'" @click.stop.prevent="editingTx = tx">编辑</button>
+                <button type="button" class="edit-mini" :disabled="(tx.entryType ?? 'normal') === 'refund' || (tx.entryType ?? 'normal') === 'repayment'" :title="(tx.entryType ?? 'normal') === 'refund' || (tx.entryType ?? 'normal') === 'repayment' ? '退款/还款记录不可直接编辑' : '编辑账单'" @click.stop.prevent="editingTx = tx">编辑</button>
                 <span class="chevron" aria-hidden="true"></span>
               </span>
             </summary>

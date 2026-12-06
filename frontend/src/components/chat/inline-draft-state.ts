@@ -99,7 +99,16 @@ export function applyPatchedInlineRow(row: InlineDraftItemState, updated: Patche
   row.direction = updated.direction;
   row.occurredAt = toDatetimeLocal(updated.occurredAt);
   row.occurredAtTouched = true;
-  if (row.result) row.result = { ...row.result, direction: updated.direction, occurredAt: updated.occurredAt, category: updated.category };
+  if (row.result) {
+    row.result = {
+      ...row.result,
+      direction: updated.direction,
+      occurredAt: updated.occurredAt,
+      category: updated.category
+        ? { ...updated.category, kind: updated.category.kind as 'expense' | 'income' }
+        : null
+    };
+  }
 }
 
 /** 仅提取尚未入库且保留当前编辑值的草稿送往智能记账核对台。 */

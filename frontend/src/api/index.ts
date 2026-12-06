@@ -4,6 +4,7 @@ import type {
   CategoryItem,
   ImportBatch,
   ImportResult,
+  LiabilityBalance,
   PatchedTransaction,
   PatchTransactionInput,
   RecordingProgress,
@@ -25,6 +26,7 @@ import {
   mockVoidTransaction,
 } from '../mock/db';
 import { mockGetRecordingProgress, mockGetStats } from '../mock/stats';
+import { mockLiabilityBalance } from '../mock/liability';
 import { mockImportBatch } from '../mock/import';
 
 /**
@@ -165,6 +167,14 @@ export async function importBatch(batch: ImportBatch): Promise<ImportResult> {
     throw createApiError('INVALID_RESPONSE', '入站响应缺少有效的 results 列表');
   }
   return res;
+}
+
+/**
+ * 读取当前用户截至服务端当天的未结清负债本金余额（契约 v1.17 §2.16）。
+ */
+export async function getLiabilityBalance(signal?: AbortSignal): Promise<LiabilityBalance> {
+  if (isMockEnabled()) return mockLiabilityBalance();
+  return request<LiabilityBalance>('/api/stats/liability-balance', { signal });
 }
 
 /**

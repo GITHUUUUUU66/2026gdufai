@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import type { CaptureDraft } from '@gduf/capture-flow';
 import ChatInlineDraftCard from './chat/ChatInlineDraftCard.vue';
+import MarkdownText from './chat/MarkdownText.vue';
 import type { InlineDraftItemState } from './chat/inline-draft-state';
 
 export interface AssistantMessage {
@@ -35,6 +36,7 @@ async function copyText(): Promise<void> {
       </button>
     </div>
     <p v-if="message.kind === 'error'" class="msg-text" role="alert">{{ message.text }}</p>
+    <MarkdownText v-else-if="message.role === 'assistant'" :text="message.text" />
     <p v-else class="msg-text">{{ message.text }}</p>
 
     <ChatInlineDraftCard

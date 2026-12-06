@@ -3,19 +3,21 @@ import type { BudgetItem, CategoryItem, TransactionItem } from '../types/contrac
 export const DEMO_TODAY = '2026-11-16';
 
 export const MOCK_CATEGORIES = [
-  { id: 1, name: '餐饮', kind: 'expense', color: '#F97316', icon: 'utensils', isPreset: true, isActive: true },
-  { id: 2, name: '交通', kind: 'expense', color: '#3B82F6', icon: 'bus', isPreset: true, isActive: true },
-  { id: 3, name: '购物', kind: 'expense', color: '#EC4899', icon: 'bag', isPreset: true, isActive: true },
-  { id: 4, name: '居住', kind: 'expense', color: '#10B981', icon: 'home', isPreset: true, isActive: true },
-  { id: 5, name: '娱乐', kind: 'expense', color: '#8B5CF6', icon: 'film', isPreset: true, isActive: true },
-  { id: 6, name: '医疗', kind: 'expense', color: '#EF4444', icon: 'heart', isPreset: true, isActive: true },
-  { id: 7, name: '教育', kind: 'expense', color: '#F59E0B', icon: 'book', isPreset: true, isActive: true },
-  { id: 8, name: '其他', kind: 'expense', color: '#6B7280', icon: 'tag', isPreset: true, isActive: true },
-  { id: 9, name: '工资', kind: 'income', color: '#22C55E', icon: 'wallet', isPreset: true, isActive: true },
-  { id: 10, name: '转账', kind: 'income', color: '#F472B6', icon: 'swap', isPreset: true, isActive: true },
-  { id: 11, name: '其他收入', kind: 'income', color: '#9CA3AF', icon: 'plus', isPreset: true, isActive: true },
-  { id: 12, name: '贷款', kind: 'income', color: '#0EA5E9', icon: 'bank', isPreset: true, isActive: true },
-  { id: 13, name: '贷款利息', kind: 'expense', color: '#14B8A6', icon: 'receipt', isPreset: true, isActive: true },
+  { id: 1, name: '餐饮', kind: 'expense', direction: 'expense', liabilityType: null, color: '#F97316', icon: 'utensils', isPreset: true, isActive: true },
+  { id: 2, name: '交通', kind: 'expense', direction: 'expense', liabilityType: null, color: '#3B82F6', icon: 'bus', isPreset: true, isActive: true },
+  { id: 3, name: '购物', kind: 'expense', direction: 'expense', liabilityType: null, color: '#EC4899', icon: 'bag', isPreset: true, isActive: true },
+  { id: 4, name: '居住', kind: 'expense', direction: 'expense', liabilityType: null, color: '#10B981', icon: 'home', isPreset: true, isActive: true },
+  { id: 5, name: '娱乐', kind: 'expense', direction: 'expense', liabilityType: null, color: '#8B5CF6', icon: 'film', isPreset: true, isActive: true },
+  { id: 6, name: '医疗', kind: 'expense', direction: 'expense', liabilityType: null, color: '#EF4444', icon: 'heart', isPreset: true, isActive: true },
+  { id: 7, name: '教育', kind: 'expense', direction: 'expense', liabilityType: null, color: '#F59E0B', icon: 'book', isPreset: true, isActive: true },
+  { id: 8, name: '其他', kind: 'expense', direction: 'expense', liabilityType: null, color: '#6B7280', icon: 'tag', isPreset: true, isActive: true },
+  { id: 9, name: '工资', kind: 'income', direction: 'income', liabilityType: null, color: '#22C55E', icon: 'wallet', isPreset: true, isActive: true },
+  { id: 10, name: '转账', kind: 'income', direction: 'income', liabilityType: null, color: '#F472B6', icon: 'swap', isPreset: true, isActive: true },
+  { id: 11, name: '其他收入', kind: 'income', direction: 'income', liabilityType: null, color: '#9CA3AF', icon: 'plus', isPreset: true, isActive: true },
+  { id: 12, name: '贷款', kind: 'liability', direction: 'income', liabilityType: 'loan', color: '#0EA5E9', icon: 'bank', isPreset: true, isActive: true },
+  { id: 13, name: '贷款利息', kind: 'expense', direction: 'expense', liabilityType: null, color: '#14B8A6', icon: 'receipt', isPreset: true, isActive: true },
+  { id: 16, name: '借款', kind: 'liability', direction: 'income', liabilityType: 'borrowing', color: '#0EA5E9', icon: 'bank', isPreset: true, isActive: true },
+  { id: 17, name: '本金还款', kind: 'liability', direction: 'expense', liabilityType: null, color: '#6366F1', icon: 'receipt', isPreset: true, isActive: true }
 ] as const satisfies readonly CategoryItem[];
 
 export const MOCK_TRANSACTIONS: TransactionItem[] = [
@@ -102,7 +104,7 @@ export const MOCK_TRANSACTIONS: TransactionItem[] = [
     merchant: '助学贷款还款',
     occurredAt: '2026-11-12T10:00:00+08:00',
     occurredDate: '2026-11-12',
-    category: { id: 8, name: '其他', color: '#6B7280', icon: 'tag' },
+    category: { id: 17, name: '本金还款', color: '#6366F1', icon: 'receipt' },
     categoryConfidence: 0.9,
     sourceModality: 'text',
     sourceRef: null,
@@ -153,7 +155,7 @@ export const MOCK_TRANSACTIONS: TransactionItem[] = [
     sourceRef: null,
     status: 'confirmed',
     anomalyFlag: false,
-    entryType: 'normal',
+    entryType: 'loan',
     settledAt: '2026-11-12T10:00:00+08:00',
   },
 ];

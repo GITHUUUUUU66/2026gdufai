@@ -70,14 +70,20 @@
 |---|---|---|---|
 | 账单 | `transaction` / `transactionId`（`tx_` 前缀） | 已入库的一笔收支，表 `transactions` | 「流水」「订单」「记录」 |
 | 原始小票 | `receipt` | 图片账单关联的原始上传文件，经 §2.11 鉴权读取 | 「小票识别文本」 |
-| 收支方向 | `direction` | `expense` 支出 / `income` 收入；入站可为 `null`，入库必非空 | 「类型」「正负」 |
+| 收支方向 | `direction` | `expense` 支出 / `income` 收入；入站可为 `null`，入库必非空。v1.17 起表示**现金流方向**（到账/付出），收支口径只看 `entry_type='normal'` | 「类型」「正负」 |
 | 金额（分） | `amountCents` | 整数，单位分；入库与出站统一使用 | 「价格」 |
 | 金额（元） | `amount` | 仅出现在 M1 入站，最多两位小数 | 在出站接口中使用元 |
 | 商户 | `merchant` | 消费对象；缺失时 M2 填默认并回 `MERCHANT_DEFAULTED` | 「商家」「店名」混用 |
 | 类别 | `category` / `categoryId` | 分类条目；预设 ID 固定（1–13），不得硬编码到前端或话术 | 「标签」「分组」 |
-| 类别性质 | `kind` | 类别所属方向：`expense` / `income` | 与 `direction` 混用 |
-| 预设类别 | `isPreset: true` | 契约第 3 节的 13 个系统类别 | 「默认类别」 |
-| 贷款 | `loan` | 收入类别，ID 12；借款到账计入收入 | 「借款」「网贷」混用 |
+| 类别性质 | `kind` | 类别所属类型：`expense` / `income` / `liability`（v1.17 新增负债类） | 与 `direction` 混用 |
+| 预设类别 | `isPreset: true` | 契约第 3 节的 15 个系统类别（支出 8 / 收入 4 / 负债 3），ID 固定 | 「默认类别」 |
+| 贷款 | `loan` | 负债类别，ID 12，`kind=liability`、`liabilityType=loan`；到账 `entry_type=loan`，不计收支 | 「借款」「网贷」混用 |
+| 借款 | `borrowing` | 负债类别，ID 16，`kind=liability`、`liabilityType=borrowing`；到账 `entry_type=loan`，不计收支 | 与「贷款」混用 |
+| 本金还款 | principal repayment | 负债类别，ID 17，`direction=expense`；入库 `entry_type=repayment`（中性），`principal_cents` 扣减剩余本金 | 「还款」（可含利息）、「还贷」混用 |
+| 负债类别 | liability | `kind='liability'` 的类别；不能产生 `normal`/`refund`，只能产生 `loan`/`repayment` | 「支出类别」 |
+| 贷款到账 | loan | `entry_type='loan'` 的中性账单；贷款/借款到账，不计入收支与预算 | 「收入」「贷款收入」 |
+| 剩余本金 | outstanding principal | 原账单金额 − 已确认本金还款之和；> 0 才计入当前负债 | 「欠款」「未还金额」（含利息） |
+| 负债类型 | `liabilityType` | `loan` / `borrowing` / `null`（本金还款或自定义负债） | 「贷款类型」泛指一切 |
 | 自定义类别 | `custom` / `isPreset: false` | 用户新增的类别 | — |
 | 分类置信度 | `categoryConfidence` | M2 分类结果置信度；< 0.75 回 `LOW_CONFIDENCE_CATEGORY` | 与「抽取置信度」混用 |
 | 作废 | void | 账单逻辑删除，统计默认不计（`includeVoid: false`） | 「删除」 |
@@ -100,6 +106,7 @@
 | 空结果 | `meta.isEmpty` | 区间无记录；回答「还没有记录」而非「0 元」 | — |
 | 账单一览 | transaction list / `GET /api/transactions` | 账单筛选与游标分页列表 | 「明细页」「流水页」 |
 | 游标 | `cursor` / `nextCursor` | 分页令牌，原样回传 | `offset`、`page` |
+| 当前负债 | `liabilityBalance` / `GET /api/stats/liability-balance` | 未结清贷款/借款的剩余本金合计（§2.16），不扣利息、不支持历史日 | 「总负债」「负债总额」（含利息） |
 
 ## 7. 预算
 

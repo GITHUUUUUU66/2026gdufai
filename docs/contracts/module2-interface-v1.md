@@ -1,10 +1,10 @@
 # 模块 2 接口交接文档
 
 > 适用对象：模块 1（语音/文字/图片记账）、模块 3（自然语言查账）、模块 4（预算提醒，同进程）
-> 文档版本：v1.16（单笔消费异常标记，兼容 v1.15 / v1.14 / v1.13 / v1.12 / v1.11）
-> 变更依据：contract-change issue #122（v1.16）；contract-change issue #120（v1.15）；contract-change issue #117（v1.14）；v1.13 审计接口随 #108 补记；v1.12 鉴权扩展（#110）；contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
+> 文档版本：v1.17（负债类别与当前负债余额，兼容 v1.16 / v1.15 / v1.14 / v1.13 / v1.12 / v1.11）
+> 变更依据：contract-change issue #158（v1.17）；contract-change issue #122（v1.16）；contract-change issue #120（v1.15）；contract-change issue #117（v1.14）；v1.13 审计接口随 #108 补记；v1.12 鉴权扩展（#110）；contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
 > 维护人：模块 2 负责人
-> 状态：v1.16 启用 §2.3 单笔 `anomalyFlag` 并新增 `anomalyReason`；v1.15 新增 §2.13 `audit_last_month` 只读工具；v1.14 新增 `GET /api/transactions` 的 `categoryIds`（#117），只增不删；v1.12 已按 #110 冻结并随 PR #107 合并；v1.13 新增 §2.15 月度收支异常审计（#108）
+> 状态：v1.16 启用 §2.3 单笔 `anomalyFlag` 并新增 `anomalyReason`；v1.15 新增 §2.13 `audit_last_month` 只读工具；v1.14 新增 `GET /api/transactions` 的 `categoryIds`（#117），只增不删；v1.12 已按 #110 冻结并随 PR #107 合并；v1.13 新增 §2.15 月度收支异常审计（#108）；v1.17 新增负债类别（`kind='liability'`）与 §2.16 当前负债余额（#158），`entry_type` 只增 `loan`
 
 ---
 
@@ -118,6 +118,21 @@
 > **关于 `direction` 可以传 `null`**：`null` 只出现在**入站**，含义是「模块 1 没有判定」，不是脏数据。模块 2 收到后按优先级解析：类别能识别就用类别 kind 推断；类别也识别不出时兜底到「其他」并按 `expense` 推断。`MISSING_DIRECTION` 保留但当前不可达（见 §1.5），因此 **`transactions.direction` 是非空字段，入库前方向必然已经确定**，不存在把 `null` 写进库的路径。
 >
 > 不让模块 1 强制填写方向，是因为它只能靠猜：猜错会直接污染预算与统计（支出一旦记成收入，当月超支判断就失效），而传 `null` 最多触发一次推断或追问，代价小得多。
+
+> **类别 kind / direction / entry_type 矩阵（v1.17，#158）**：
+>
+> | 类别 kind | 类别 direction | 可产生的 entry_type | 是否计入收支 |
+> |---|---|---|---|
+> | `expense` | `expense` | `normal`（消费、贷款利息）；`refund`（退款中性） | `normal` 计入支出 |
+> | `income` | `income` | `normal`（工资、转账、其他收入等） | `normal` 计入收入 |
+> | `liability` | `income` | `loan`（贷款/借款到账） | 不计入 |
+> | `liability` | `expense` | `repayment`（本金还款） | 不计入 |
+>
+> - 账本的 `direction` 表示**现金流方向**（到账为 `income`、付出为 `expense`），**不再直接等于收支口径**；统计/预算/审计只认 `entry_type='normal' AND status='confirmed'`。
+> - 负债类别禁止产生 `normal` 或 `refund`：贷款/借款到账固定 `loan`，本金还款固定 `repayment`；利息仍是 `expense` 类别下的 `normal` 支出。
+> - `repayment` 的 `principal_cents` 表示本次归还本金（未拆分时等于金额），用于扣减 §2.16 的剩余本金；利息不进入中性还款。
+> - 非负债类别的 `direction` 必须等于其 `kind`；负债类别的 `direction` 必填且只能为 `income`（loan/borrowing）或 `expense`（还款类）。
+
 
 ### 1.4 结果格式
 
@@ -302,7 +317,7 @@
 | `from` / `to` | `YYYY-MM-DD`，闭区间 |
 | `direction` | `expense` \| `income`，默认全部 |
 | `limit` | 默认 20，上限 100 |
-| `entryType` | 默认 `normal`；可选 `all`（含退款/还款中性记录）、`refund`、`repayment` |
+| `entryType` | 默认 `normal`；可选 `all`（含退款/还款/贷款到账记录）、`refund`、`repayment`、`loan`（v1.17 新增，贷款/借款到账） |
 | `keyword` | 可选（v1.10 新增）；按 `merchant` 或完整 `transactions.note` 子串模糊匹配（不搜 `category.name`）。先 `trim`，空串/纯空白视为未传，按 Unicode code point 上限 50（51 及以上返回 `422 INVALID_QUERY_PARAM`，`field: "keyword"`）；重复参数或非字符串沿用 `firstValue` 取首值，仍非字符串按未传处理 |
 | `cursor` | 上一页返回的 `nextCursor`，首页不传 |
 
@@ -331,6 +346,7 @@
 - `keyword` 匹配口径（v1.10）：SQLite `LIKE` 对 ASCII 大小写不敏感、对中文按字面；先转义 `\` 再转义 `%` 和 `_`，参数化使用 `(t.merchant LIKE ? ESCAPE '\' OR t.note LIKE ? ESCAPE '\')` 并与其他筛选条件 `AND`；匹配数据库完整 `transactions.note`（命中位置在第 200 code point 之后仍返回并计入 `summary`）；本轮接受单用户演示规模的前导 `%` 全表扫描，不做 FTS。
 - `items[].rawText` 与 `items[].rawTextTruncated`（v1.10）：`rawText` 对应入库原文快照（`transactions.note`，后续 `PATCH /api/transactions/:id` 不更新 `note`）；响应统一先 `trim`，空串/纯空白与历史无备注归一为 `null`，非空时按 Unicode code point 截断至前 200 字符（不含省略号）；`rawTextTruncated` 基于同一个 `trim` 后文本判断是否超过 200（`rawText` 为 `null` 时固定 `false`）。**命中依据是完整 `transactions.note`，`rawText` 仅作展示前缀，首版不新增 snippet/offset。**
 - `meta.isEmpty`：按**当前筛选后的结果集**是否为空计算（随 `keyword`、`categoryId`、`categoryIds`、`from`、`to`、`direction`、`entryType` 同步收窄）；当 `entryType=all` 且仅命中中性记录时，`items` 非空、`meta.isEmpty=false`、`summary.count=0`，模块 3 应回答「有相关记录，但不计入收支」（不得报 0 元）；当 `filter.keyword !== null && meta.isEmpty === true` 时，模块 3 应回答未找到相关账单（不得回答「这个月还没有记录」）。
+- `loan`（v1.17）：`entry_type='loan'` 的贷款/借款到账记录，`direction` 恒为 `income`、`category.kind` 为 `liability`，不计入 `summary` 与统计/预算；还款匹配时可作为 `repayment` 的原单（`matchedTransactionId` 指向它）。
 - `matchedTransactionId`（v1.6 新增）：退款/还款记录（`entryType` 为 `refund`/`repayment`）匹配到的原账单 id，与 §1.4 入站回执的 `matchedTransactionId` 语义一致；派生的普通收支记录（如超额退款收入）如果已关联原单，同样返回该 id。没有关联时返回 `null`。
 - `anomalyFlag` / `anomalyReason`（v1.16）：仅对 `status='confirmed'`、`entry_type='normal'`、`direction='expense'` 的账单判定。基线取同一用户、同一类别在账单所属月之前最近 `AUDIT_BASELINE_MONTHS`（默认 3）个自然月内的普通支出单笔金额；至少 `AUDIT_MIN_BASELINE_MONTHS`（默认 2）个不同月份且至少 3 笔时才判定。`deltaCents = amountCents - medianCents`，`deltaPercent = deltaCents / medianCents × 100`（保留 1 位小数）；同时满足 `deltaCents >= AUDIT_EXPENSE_MIN_DELTA_CENTS` 且 `deltaPercent >= AUDIT_EXPENSE_MIN_PERCENT` 时 `anomalyFlag=true`，否则为 `false`。`anomalyReason` 为 `null` 或 `{ "code": "amount_above_category_median", "categoryId": 1, "medianCents": 12000, "deltaCents": 18000, "deltaPercent": 150.0, "baselineMonthCount": 3, "baselineTransactionCount": 3 }`；导入新账单、PATCH 金额/类别/日期后重算该账单，作废时清除，不回填历史存量。
 - 游标分页：列表按 `occurred_at DESC, id DESC` 排序；`cursor` 仅编码 `occurred_at|id`（base64url，服务端解析为 `(occurred_at < ? OR (occurred_at = ? AND id < ?))` 做同日精确翻页，兼容历史非 `+08:00` 偏移），不绑定筛选条件，对客户端保持不透明；把 `nextCursor` 原样回传，不要自己拼 `offset`，也不要尝试解码后自行拼接。**任何筛选条件变化（含 `keyword`）必须重置游标**，翻页时每页重复全部当前筛选参数。
@@ -338,11 +354,20 @@
 ### 2.4 类别字典 `GET /api/categories`
 
 ```jsonc
-[ { "id": 1, "name": "餐饮", "kind": "expense", "isPreset": true,
-    "color": "#F97316", "icon": "🍜", "isActive": true } ]
+[ { "id": 1, "name": "餐饮", "kind": "expense", "direction": "expense",
+    "liabilityType": null, "isPreset": true,
+    "color": "#F97316", "icon": "🍜", "isActive": true },
+  { "id": 12, "name": "贷款", "kind": "liability", "direction": "income",
+    "liabilityType": "loan", "isPreset": true,
+    "color": "#0EA5E9", "icon": "🏦", "isActive": true } ]
 ```
 
 模块 3 解析「吃饭」「打车」时用这张表的 `name` 和 `id` 做映射，**不要在前端或话术里硬编码 ID**。
+
+- `kind`（v1.17）：`expense` / `income` / `liability`；`liability` 表示贷款、借款、本金还款等**负债类**类别。
+- `direction`（v1.17）：该类别账单的现金流方向（`expense` / `income`）；非负债类别必须与 `kind` 一致，负债类别为 `income`（贷款/借款到账）或 `expense`（本金还款）。
+- `liabilityType`（v1.17）：仅负债类别有值，`loan`（贷款）或 `borrowing`（借款）；本金还款等非到账类为 `null`。
+- 创建/更新类别时（§2.7），`kind='liability'` 必须显式传 `direction`，可传 `liabilityType`；`kind` 为 `expense`/`income` 时 `direction` 必须等于 `kind`；违反返回 `422 INVALID_QUERY_PARAM`（`field: "direction"` / `field: "liabilityType"`）。
 
 ### 2.5 预算状态 `GET /api/budgets?month=2026-11`（模块 4 提供）
 
@@ -408,32 +433,32 @@
 | 方法 | 路径 | 成功码 | 说明 |
 |---|---|---|---|
 | POST | `/api/categories` | 201 | 创建自定义类别 |
-| PATCH | `/api/categories/:id` | 200 | 改名 / 颜色 / 图标 / 关键词 / 停用 |
+| PATCH | `/api/categories/:id` | 200 | 改名 / 颜色 / 图标 / 关键词 / 方向 / 负债类型 / 停用 |
 | DELETE | `/api/categories/:id` | 204 | 删除自定义类别（无响应体） |
 | POST | `/api/categories/:id/reassign` | 200 | 批量迁移账单、预算与学习规则到目标类别 |
 
 ```jsonc
-// 创建（ID 12/13 已被「贷款」「贷款利息」占用，自定义类别从 14 起自增）
+// 创建（ID 12/13/16/17 已被预设占用，自定义类别从 18 起自增）
 POST /api/categories
 { "name": "宠物", "kind": "expense", "color": "#0EA5E9", "icon": "🐱",
   "keywords": ["狗粮", "猫粮"], "sortOrder": 20 }
-→ 201 { "id": 14, "name": "宠物", "kind": "expense", "color": "#0EA5E9",
+→ 201 { "id": 18, "name": "宠物", "kind": "expense", "color": "#0EA5E9",
         "icon": "🐱", "isPreset": false, "isActive": true }
 
 // 修改：kind 创建后不可变，传 kind 返回 422
-PATCH /api/categories/14
+PATCH /api/categories/18
 { "name": "宠物开销", "color": "#0284C7", "isActive": false }
-→ 200 { "id": 14, "name": "宠物开销", "kind": "expense", "color": "#0284C7",
+→ 200 { "id": 18, "name": "宠物开销", "kind": "expense", "color": "#0284C7",
         "icon": "🐱", "isPreset": false, "isActive": false }
 
 // 删除：成功 204 无响应体；有引用返回 409
-DELETE /api/categories/14
+DELETE /api/categories/18
 → 204
 → 409 { "error": { "code": "CATEGORY_IN_USE", "message": "类别下还有账单", "field": "categoryId",
                     "details": { "counts": { "transactions": 10, "budgets": 1, "rules": 3 } } } }
 
 // 迁移：账单、预算、学习规则一起迁到目标类别
-POST /api/categories/14/reassign
+POST /api/categories/18/reassign
 { "targetCategoryId": 5 }
 → 200 { "targetCategoryId": 5, "movedTransactions": 12, "movedBudgets": 1, "movedRules": 3 }
 ```
@@ -453,7 +478,9 @@ POST /api/categories/14/reassign
 - `reassign` 的 `targetCategoryId` 的 `kind` 必须与账单 `direction` 一致，否则返回 `409 CATEGORY_KIND_MISMATCH`；
 - `reassign` 的校验与三类更新（`transactions`、`budgets`、`user_category_rules`）在**同一个数据库事务**内执行；目标类别不存在、`kind` 冲突或预算冲突任一项失败时**整体回滚**，不允许出现部分迁移；
 - 停用类别（`isActive=false`）不再参与自动分类，历史账单仍正常展示；
-- 自定义类别与预设类别一样参与自动分类，`kind` 只能为 `expense` / `income`。
+- 自定义类别与预设类别一样参与自动分类；`kind` 可为 `expense` / `income` / `liability`（v1.17 起）。
+- `kind=liability` 时必须显式传 `direction`（`income` 或 `expense`）；`liabilityType` 只能为 `loan` / `borrowing` 且必须搭配 `direction=income`，`direction=expense` 的本金还款不带 `liabilityType`；
+- 预设类别的 `name/color/icon/keywords/sortOrder/direction/liabilityType` 均不可修改，只能停用；`PATCH` 传入返回 `403 CATEGORY_PRESET_PROTECTED`。
 
 ## 2.8 预算写入
 
@@ -519,7 +546,8 @@ POST /api/transactions/tx_xxx/void
 
 - PATCH 请求体必须是普通对象，且至少包含 `categoryId` / `amountCents` / `merchant` / `occurredAt` 之一，否则 `422 INVALID_QUERY_PARAM`（`field: body`）；
 - 仅 `status='confirmed'` 的账单可修改；已作废账单返回 `422 INVALID_QUERY_PARAM`（`field: status`）；
-- 中性记录（`entry_type != 'normal'`，含 `refund` / `repayment`）不允许 PATCH 或 void，返回 `422 INVALID_QUERY_PARAM`（`field: entryType`）；中性 `repayment` 的撤销由 PR-C 承载（PR-C 落地后允许作废，重算原贷款 `settled_at`，并作废 `${idempotencyKey}#interest` 记录），本端点届时扩展；
+- 中性记录 `refund` / `repayment` 不允许 PATCH 或 void，返回 `422 INVALID_QUERY_PARAM`（`field: entryType`）；中性 `repayment` 的撤销由 PR-C 承载（PR-C 落地后允许作废，重算原贷款 `settled_at`，并作废 `${idempotencyKey}#interest` 记录），本端点届时扩展；
+- `entry_type='loan'` 的负债原单：不允许修改类别（`422 INVALID_QUERY_PARAM`，`field: categoryId`）；无已确认本金还款且 `status='confirmed'` 时，允许 PATCH 金额 / 商户 / 时间，也允许 void；已有已确认本金还款时 PATCH / void 均返回 `422 INVALID_QUERY_PARAM`（`field: entryType`）。PATCH 不改 `settled_at`，剩余本金按新金额计算；
 - 校验顺序：先判 `entry_type`，再判 `status`；两者同时命中时返回 `field: entryType`；
 - 作废原贷款：关联还款与利息记录保留，但不再参与剩余本金计算；
 - `void` 幂等：重复调用返回 `200` 与当前 `status='void'`，不重复写入学习规则；
@@ -1048,6 +1076,69 @@ POST /api/transactions/tx_xxx/void
 - 单笔异常标记与 `anomalyReason` 自 v1.16 起按 §2.3 写入（contract-change #122）。
 - M3 助手工具 `audit_last_month` 已在 v1.15 按 §2.13 接入，仅复用本节的只读计算结果。
 
+## 2.16 当前负债余额（v1.17 新增，contract-change #158）
+
+### 2.16.1 端点
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/stats/liability-balance` | 返回当前用户截至服务端当天的未结清负债本金余额；鉴权同 §0.1，按登录用户隔离 |
+
+### 2.16.2 请求
+
+无参数。`asOf` 取服务端当天（`Asia/Shanghai`），**不支持历史日期参数**：账本只保存当前 `status` / `settled_at`，无法还原任意历史时点的余额。
+
+### 2.16.3 成功响应（`200 OK`）
+
+```jsonc
+{
+  "totalCents": 110000,
+  "loanCents": 60000,
+  "borrowingCents": 50000,
+  "openLoanCount": 1,
+  "openBorrowingCount": 1,
+  "asOf": "2026-12-06"
+}
+```
+
+### 2.16.4 字段语义
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `totalCents` | integer ≥ 0 | 所有未结清负债类别账单的剩余本金合计（含自定义负债类别） |
+| `loanCents` | integer ≥ 0 | `liabilityType='loan'` 的剩余本金合计 |
+| `borrowingCents` | integer ≥ 0 | `liabilityType='borrowing'` 的剩余本金合计 |
+| `openLoanCount` | integer ≥ 0 | 剩余本金 > 0 的贷款笔数 |
+| `openBorrowingCount` | integer ≥ 0 | 剩余本金 > 0 的借款笔数 |
+| `asOf` | string | 计算日期，`YYYY-MM-DD`，固定为服务端当天（`Asia/Shanghai`） |
+
+- 只统计 `status='confirmed'`、`entry_type='loan'`、`category.kind='liability'` 的账单；作废原单不计入。
+- 剩余本金 = `amountCents` − 该账单作为 `matchedTransactionId` 的、`status='confirmed'` 的 `repayment` 记录的 `principal_cents` 之和；结果 ≤ 0 的账单不计入合计与笔数（已结清）。
+- 利息（`expense` 类别下的 `normal` 支出）不参与余额计算；`transfer`/其他收入也不参与。
+- `liabilityType` 为 `null` 的自定义负债类别只计入 `totalCents`，不进入 `loanCents`/`borrowingCents` 与两个 count。
+- 无任何负债时全部金额为 `0`、两个 count 为 `0`，`asOf` 仍返回当天。
+- 本接口只读，不写库、不改账单状态。
+
+### 2.16.5 错误
+
+| 状态码 | 错误码 | 说明 |
+|---|---|---|
+| 401 | `UNAUTHORIZED` | 未登录或会话失效（门禁开启时） |
+| 500 | `INTERNAL_ERROR` | 未预期异常 |
+
+### 2.16.6 迁移 008 回填范围（v1.17）
+
+迁移 008 重建 `categories` / `transactions`，由迁移器按 `-- @no-transaction` 在事务外执行；`PRAGMA foreign_key_check` 在 `COMMIT` 之前校验，违规时整体回滚且不推进 `user_version`。
+
+回填口径：
+
+- 类别 12 的历史 `entry_type='normal'` 收入单（含 `status='void'`）统一改为 `entry_type='loan'`，并清除 `anomaly_flag` / `anomaly_reason`；
+- 所有 `entry_type='repayment'` 的账单统一归入类别 17「本金还款」；
+- 回填不改 `amount_cents`、`settled_at`、`matched_transaction_id`；已结清、已作废、已匹配贷款保持原关联；
+- 不重算历史预算与月度审计基线，也不补发预算告警；
+- 指向类别 12 的自定义规则保留，按新 `kind='liability'` / `direction='income'` 生效；
+- 类别 12 的 `expense` 历史记录不在本次回填范围（正常情况下不应存在）。
+
 ## 3. 数据字典（预设分类，ID 固定）
 
 ### 支出（kind = expense）
@@ -1062,6 +1153,7 @@ POST /api/transactions/tx_xxx/void
 | 6 | 医疗 | `#EF4444` | 医院、药店、挂号、体检、门诊、药、牙科 |
 | 7 | 教育 | `#F59E0B` | 学费、课程、教材、书、培训、考试、网课 |
 | 8 | 其他 | `#6B7280` | （兜底） |
+| 13 | 贷款利息 | `#14B8A6` | 贷款利息、借款利息、房贷利息、还款利息、利息支出、分期利息、还利息、付利息、还息 |
 
 ### 收入（kind = income）
 
@@ -1070,10 +1162,20 @@ POST /api/transactions/tx_xxx/void
 | 9 | 工资 | `#22C55E` | 工资、薪资、月薪、发薪、薪酬、奖金、年终奖、绩效、提成、兼职、外快、稿费、劳务 |
 | 10 | 转账 | `#F472B6` | 转账、收款、入账、红包、礼金、压岁钱 |
 | 11 | 其他收入 | `#9CA3AF` | 利息、分红、基金、股票、理财、收益、报销 |
-| 12 | 贷款 | `#0EA5E9` | 贷款、借款、借到、放款、下款、借钱 |
-| 13 | 贷款利息 | `#14B8A6` | 贷款利息、借款利息、房贷利息、还款利息、利息支出、分期利息、还利息、付利息、还息 |
 
-> 自定义类别从 **14** 起自增；预设 13 冻结占用。类别 13 的关键词**不包含裸「利息」**，避免与类别 11「其他收入」竞争。
+### 负债（kind = liability，v1.17 新增）
+
+| ID | 名称 | 颜色 | direction | liabilityType | 关键词 |
+|---|---|---|---|---|---|
+| 12 | 贷款 | `#0EA5E9` | `income` | `loan` | 贷款、放款、下款 |
+| 16 | 借款 | `#0EA5E9` | `income` | `borrowing` | 借款、借入、借到、借钱、向朋友借、向家人借、周转 |
+| 17 | 本金还款 | `#6366F1` | `expense` | `null` | 还本金、本金还款、还借款、还贷款、偿还本金、还款 |
+
+> - 12「贷款」在 v1.17 由 `kind=income` 改为 `kind=liability`，历史 category 12 的 `entry_type='normal'` 收入单会回填为 `entry_type='loan'`；13「贷款利息」仍是 `expense`。
+> - 自定义类别 id 从 18 起；16/17 为预设追加，升级迁移若发现被自定义占用会顺延分配并同步引用。
+
+
+> 自定义类别从 **18** 起自增；预设 12/13/16/17 冻结占用。类别 13 的关键词**不包含裸「利息」**，避免与类别 11「其他收入」竞争。
 
 > 口径说明（v1.5）：**转账计入收入**；**贷款计入收入**；**退款**保持 v1.4 三态（等额作废 / 小于调整原单金额 / 大于作废 + 超出记收入）；**还款**保留原贷款、写 `settled_at`、不改原单金额。
 >
@@ -1125,7 +1227,7 @@ POST /api/transactions/tx_xxx/void
 
 ## 5. 变更与沟通约定
 
-1. 本文档对应 `contract v1.x`（当前 **v1.16**，contract-change issue #122；#120 为 v1.15；#117 为 v1.14；v1.13 审计随 #108 补记；v1.12 已按 #110 冻结），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
+1. 本文档对应 `contract v1.x`（当前 **v1.17**，contract-change issue #158；#122 为 v1.16；#120 为 v1.15；#117 为 v1.14；v1.13 审计随 #108 补记；v1.12 已按 #110 冻结），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
    - v1.2：`DUPLICATE_RECORD` 严重度由 `blocking` 改为 `warning`，与 §1.4「按成功处理」一致；
    - v1.2：`FUTURE_TIME` 增加 5 分钟时钟容差，把「未来」的判定边界写死；
    - v1.2：`occurredAt` 要求真实日历日期，拒绝 `2026-02-31` 这类 V8 会静默滚动的输入；
@@ -1143,6 +1245,7 @@ POST /api/transactions/tx_xxx/void
    - v1.14：§2.3 `GET /api/transactions` 新增可选参数 `categoryIds`（逗号分隔正整数，与 `categoryId` 互斥，去重后最多 50 个，超限返回 `422 INVALID_QUERY_PARAM` 且 `field: "categoryIds"`）与响应 `filter.categoryIds`；§2.2 `GET /api/stats` 的 `categoryIds` 同样受去重后最多 50 个约束；前端多选类别与关键词搜索改由服务端筛选，游标与 `summary` 口径不变（#117）。
    - v1.15：§2.13 新增受控只读工具 `audit_last_month`，复用 §2.15 月度审计口径，支持可选 `month`，按当前用户隔离（#120）。
    - v1.16：启用单笔消费异常 `transactions.anomaly_flag`，`GET /api/transactions` 新增 `anomalyReason`，复用 `AUDIT_*` 阈值；导入/PATCH 时重算、作废时清除，不回填历史（#122）。
+    - v1.17：类别新增第三种 `kind='liability'`（贷款/借款到账、本金还款），类别条目新增 `direction` 与 `liabilityType`；账本 `direction` 明确为现金流方向，`entry_type` 只增 `loan`；新增 §2.16 `GET /api/stats/liability-balance`（剩余本金、贷款/借款拆分、未结清笔数、`asOf`=服务端当天）；迁移 008 重建类别/账本表并回填历史 category 12 收入单为 `loan`、`repayment` 归入本金还款（#158）。
 2. 模块 2 的实现在 `backend/` 下，接口以本文档为准；代码合并后如有差异，以代码为准并同步更新本文档。
 3. 模块 1 / 3 需要新增字段或接口（比如「按商户统计」），先在群里提，确认后由模块 2 加，**不要各自约定后直接改**。
 4. 联调问题优先带三样东西：`batchId` / `recordId` / 接口返回原文，方便直接查 `intake_log`。

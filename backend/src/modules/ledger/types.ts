@@ -1,6 +1,12 @@
 /** 收支方向。入站可为 null（未判定），入库前必然确定。 */
 export type Direction = 'expense' | 'income';
 
+/** 类别种类：支出 / 收入 / 负债（负债类别不进入收支统计）。 */
+export type CategoryKind = Direction | 'liability';
+
+/** 负债类别的细分；自定义负债类别为 null。 */
+export type LiabilityType = 'loan' | 'borrowing';
+
 /** 输入形态，对应契约 1.3 的 modality。 */
 export type Modality = 'text' | 'voice' | 'image';
 
@@ -47,7 +53,11 @@ export interface RawBatch {
 export interface CategoryRow {
   readonly id: number;
   readonly name: string;
-  readonly kind: Direction;
+  readonly kind: CategoryKind;
+  /** 现金流方向：收入类=income、支出类=expense、负债类由预设/创建时指定。 */
+  readonly direction: Direction;
+  /** 负债类别细分；非负债或自定义负债为 null。 */
+  readonly liabilityType: LiabilityType | null;
   readonly keywords: readonly string[];
   readonly isPreset: boolean;
 }
