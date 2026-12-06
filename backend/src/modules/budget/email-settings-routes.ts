@@ -30,7 +30,7 @@ export function registerBudgetEmailSettingsRoutes(app: FastifyInstance): void {
   app.post(`${SETTINGS_PATH}/verification`, { preHandler: requireAccount }, async (request, reply) => {
     if (!smtp || !send) throw new AppError('EMAIL_NOT_CONFIGURED', 503, '服务器未配置邮件服务');
     const userId = request.authUserId;
-    const { email, challengeId, code } = startEmailVerification(db, userId, bodyField(request.body, 'email'), smtp.password);
+    const { email, challengeId, code } = startEmailVerification(db, userId, bodyField(request.body, 'email'), smtp.codeSecret);
 
     const task = send({
       subject: '其喵理财 · 邮箱验证',
@@ -47,7 +47,7 @@ export function registerBudgetEmailSettingsRoutes(app: FastifyInstance): void {
   });
   app.post(`${SETTINGS_PATH}/verification/confirm`, { preHandler: requireAccount }, async (request) => {
     if (!smtp) throw new AppError('EMAIL_NOT_CONFIGURED', 503, '服务器未配置邮件服务');
-    confirmEmailVerification(db, request.authUserId, bodyField(request.body, 'code'), smtp.password);
+    confirmEmailVerification(db, request.authUserId, bodyField(request.body, 'code'), smtp.codeSecret);
     return getBudgetEmailSettings(db, config, request.authUserId);
   });
   app.patch(SETTINGS_PATH, { preHandler: requireAccount }, async (request) => {

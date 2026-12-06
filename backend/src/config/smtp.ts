@@ -4,6 +4,8 @@ export interface SmtpConfig {
   readonly port: number;
   readonly user: string;
   readonly password: string;
+  /** 验证码摘要密钥；未单独配置时回落 SMTP_PASSWORD。 */
+  readonly codeSecret: string;
   readonly to?: string;
 }
 
@@ -36,5 +38,6 @@ export function loadSmtpConfig(env: NodeJS.ProcessEnv): {
   if (!MAILBOX.test(user) || (to !== undefined && !MAILBOX.test(to))) {
     throw new Error('SMTP_USER 和 SMTP_TO 必须各填写一个完整邮箱地址');
   }
-  return { smtp: { host, port, user, password, to } };
+  const codeSecret = env.EMAIL_CODE_SECRET?.trim() || password;
+  return { smtp: { host, port, user, password, codeSecret, to } };
 }

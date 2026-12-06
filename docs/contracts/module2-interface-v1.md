@@ -1,10 +1,10 @@
 # 模块 2 接口交接文档
 
 > 适用对象：模块 1（语音/文字/图片记账）、模块 3（自然语言查账）、模块 4（预算提醒，同进程）
-> 文档版本：v1.17（负债类别与当前负债余额，兼容 v1.16 / v1.15 / v1.14 / v1.13 / v1.12 / v1.11）
-> 变更依据：contract-change issue #158（v1.17）；contract-change issue #122（v1.16）；contract-change issue #120（v1.15）；contract-change issue #117（v1.14）；v1.13 审计接口随 #108 补记；v1.12 鉴权扩展（#110）；contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
+> 文档版本：v1.18（预算邮件个人邮箱设置，兼容 v1.17 / v1.16 / v1.15 / v1.14 / v1.13 / v1.12 / v1.11）
+> 变更依据：contract-change issue #151（v1.18）；contract-change issue #158（v1.17）；contract-change issue #122（v1.16）；contract-change issue #120（v1.15）；contract-change issue #117（v1.14）；v1.13 审计接口随 #108 补记；v1.12 鉴权扩展（#110）；contract-change issue #104（v1.11）；#96 为 v1.10；#94 为 v1.9；#81 为 v1.8；#24 为 v1.7；#57 为 v1.6；#23 为 v1.5；#21 为 v1.4 退款三态基线
 > 维护人：模块 2 负责人
-> 状态：v1.16 启用 §2.3 单笔 `anomalyFlag` 并新增 `anomalyReason`；v1.15 新增 §2.13 `audit_last_month` 只读工具；v1.14 新增 `GET /api/transactions` 的 `categoryIds`（#117），只增不删；v1.12 已按 #110 冻结并随 PR #107 合并；v1.13 新增 §2.15 月度收支异常审计（#108）；v1.17 新增负债类别（`kind='liability'`）与 §2.16 当前负债余额（#158），`entry_type` 只增 `loan`
+> 状态：v1.16 启用 §2.3 单笔 `anomalyFlag` 并新增 `anomalyReason`；v1.15 新增 §2.13 `audit_last_month` 只读工具；v1.14 新增 `GET /api/transactions` 的 `categoryIds`（#117），只增不删；v1.12 已按 #110 冻结并随 PR #107 合并；v1.13 新增 §2.15 月度收支异常审计（#108）；v1.17 新增负债类别（`kind='liability'`）与 §2.16 当前负债余额（#158），`entry_type` 只增 `loan`；v1.18 新增 §2.17 预算邮件个人邮箱设置（#151），验证码摘要使用独立 `EMAIL_CODE_SECRET`
 
 ---
 
@@ -1139,6 +1139,60 @@ POST /api/transactions/tx_xxx/void
 - 指向类别 12 的自定义规则保留，按新 `kind='liability'` / `direction='income'` 生效；
 - 类别 12 的 `expense` 历史记录不在本次回填范围（正常情况下不应存在）。
 
+## 2.17 预算邮件个人邮箱设置（v1.18 新增，contract-change #151）
+
+个人收件人和验证请求存放在预算邮件专用表中，按登录账号隔离。迁移 007 建表；迁移 008 为负债类别迁移。
+
+### 2.17.1 接口
+
+以下端点要求账号 Cookie 会话，响应禁止缓存。四个端点均返回本账号的设置对象：
+
+```json
+{
+  "available": true,
+  "email": "recipient@example.test",
+  "pendingEmail": null,
+  "verificationStatus": null,
+  "enabled": true,
+  "usesServerDefault": false
+}
+```
+
+| 方法和路径 | 请求体 | 成功 |
+| --- | --- | --- |
+| GET `/api/budgets/email-settings` | — | 200 |
+| POST `/api/budgets/email-settings/verification` | `{ "email": "recipient@example.test" }` | 202，验证码投递在后台进行 |
+| POST `/api/budgets/email-settings/verification/confirm` | `{ "code": "123456" }` | 200，确认并绑定地址 |
+| PATCH `/api/budgets/email-settings` | `{ "enabled": true }` | 200，更新提醒开关 |
+
+- `available` 表示发件 SMTP 配置齐全。
+- `usesServerDefault` 表示主账号可使用部署配置的默认收件人（`SMTP_TO`）；即使当前提醒已关闭，该能力仍为 `true`，可重新开启。重新开启默认收件人不要求个人邮箱验证。
+- `verificationStatus` 为 `sending`、`sent`、`failed` 或 `null`。`sent` 表示 SMTP 接受了验证码邮件，邮件可能仍在投递。没有有效的验证请求时，状态和 `pendingEmail` 都为 `null`。
+- 验证码为 6 位数字，10 分钟有效，最多输错 5 次。重发废弃旧码，确认后一次性消费，数据库只保存验证码的 HMAC 摘要。
+- 验证码摘要使用独立 `EMAIL_CODE_SECRET`；未配置时回落 `SMTP_PASSWORD`。轮换该密钥会使在途验证码失效。
+- 发送限制为每个账号间隔 60 秒、滚动 1 小时 5 次、滚动 24 小时 10 次，同一地址 24 小时 3 次，整个实例 24 小时 100 次。地址匹配时去除首尾空格并转为小写，唯一性只在确认阶段校验。
+- 发信失败保留可查询的失败状态，允许冷却结束后重发。验证码刚进入后台发送时重启服务的，可能需要等冷却结束后重新请求。
+
+### 2.17.2 错误
+
+| HTTP | 错误码 | 说明 |
+| --- | --- | --- |
+| 401 | `UNAUTHORIZED` | 需要账号 Cookie 会话 |
+| 422 | `INVALID_EMAIL` | 无法使用输入的收件邮箱 |
+| 422 | `EMAIL_CODE_INVALID` | 验证码不匹配、尚未发送或错误次数用尽 |
+| 422 | `EMAIL_CODE_EXPIRED` | 无有效验证码 |
+| 422 | `EMAIL_NOT_VERIFIED` | 非主账号且没有个人邮箱时开启提醒 |
+| 422 | `INVALID_QUERY_PARAM` | 开关参数需要布尔值 |
+| 409 | `EMAIL_ALREADY_BOUND` | 验证地址已被其他账号绑定 |
+| 429 | `EMAIL_RATE_LIMITED` | `details.retryAfterSec` 给出等待秒数 |
+| 503 | `EMAIL_NOT_CONFIGURED` | 当前没有邮件发件配置 |
+
+### 2.17.3 投递
+
+预算告警仍按每月每个预算的每档阈值去重。首次绑定时默认开启提醒，之前已经显式关闭的账号在验证或换绑后仍保持关闭。等待确认新地址期间继续使用旧地址，每次后台领取任务时读取当前收件人。主账号没有个人邮箱时可回退到部署者配置的 `SMTP_TO`；显式关闭优先，关闭后仍可重新开启默认收件人。
+
+关闭时会保留告警记录并取消尚未发送的队列任务，重新开启后只发送新触发的告警。已经交给 SMTP 的邮件无法撤回。现有 SMTP 投递重试规则沿用 #109。
+
 ## 3. 数据字典（预设分类，ID 固定）
 
 ### 支出（kind = expense）
@@ -1227,7 +1281,7 @@ POST /api/transactions/tx_xxx/void
 
 ## 5. 变更与沟通约定
 
-1. 本文档对应 `contract v1.x`（当前 **v1.17**，contract-change issue #158；#122 为 v1.16；#120 为 v1.15；#117 为 v1.14；v1.13 审计随 #108 补记；v1.12 已按 #110 冻结），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
+1. 本文档对应 `contract v1.x`（当前 **v1.18**，contract-change issue #151；#158 为 v1.17；#122 为 v1.16；#120 为 v1.15；#117 为 v1.14；v1.13 审计随 #108 补记；v1.12 已按 #110 冻结），**字段只增不删**；破坏性改动会提前在群里通知并升版本号。语义修正均不改变字段与端点形状，属澄清而非破坏性变更：
    - v1.2：`DUPLICATE_RECORD` 严重度由 `blocking` 改为 `warning`，与 §1.4「按成功处理」一致；
    - v1.2：`FUTURE_TIME` 增加 5 分钟时钟容差，把「未来」的判定边界写死；
    - v1.2：`occurredAt` 要求真实日历日期，拒绝 `2026-02-31` 这类 V8 会静默滚动的输入；
@@ -1246,6 +1300,7 @@ POST /api/transactions/tx_xxx/void
    - v1.15：§2.13 新增受控只读工具 `audit_last_month`，复用 §2.15 月度审计口径，支持可选 `month`，按当前用户隔离（#120）。
    - v1.16：启用单笔消费异常 `transactions.anomaly_flag`，`GET /api/transactions` 新增 `anomalyReason`，复用 `AUDIT_*` 阈值；导入/PATCH 时重算、作废时清除，不回填历史（#122）。
     - v1.17：类别新增第三种 `kind='liability'`（贷款/借款到账、本金还款），类别条目新增 `direction` 与 `liabilityType`；账本 `direction` 明确为现金流方向，`entry_type` 只增 `loan`；新增 §2.16 `GET /api/stats/liability-balance`（剩余本金、贷款/借款拆分、未结清笔数、`asOf`=服务端当天）；迁移 008 重建类别/账本表并回填历史 category 12 收入单为 `loan`、`repayment` 归入本金还款（#158）。
+    - v1.18：新增 §2.17 预算邮件个人邮箱设置（4 个 `/api/budgets/email-settings*` 端点、验证码 HMAC 摘要与限频、`EMAIL_CODE_SECRET` 独立密钥、主账号 `SMTP_TO` 回退可重新开启）；迁移 007 建表，008 为负债迁移（#151）。
 2. 模块 2 的实现在 `backend/` 下，接口以本文档为准；代码合并后如有差异，以代码为准并同步更新本文档。
 3. 模块 1 / 3 需要新增字段或接口（比如「按商户统计」），先在群里提，确认后由模块 2 加，**不要各自约定后直接改**。
 4. 联调问题优先带三样东西：`batchId` / `recordId` / 接口返回原文，方便直接查 `intake_log`。

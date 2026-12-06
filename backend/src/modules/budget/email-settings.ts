@@ -3,9 +3,10 @@ import type { AppConfig } from '../../config/index.ts';
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../shared/errors.ts';
 import {
-  bindVerifiedEmail, cancelPendingEmails, consumeVerification, deleteOldVerificationRequests,
-  emailBelongsToAnotherUser, incrementVerificationAttempts, readEmailSetting, readVerification,
-  recordVerificationRequest, saveEmailEnabled, saveVerification, verificationRetryAfter
+  bindVerifiedEmail, cancelPendingEmails, consumeVerification, deleteEmailSetting,
+  deleteOldVerificationRequests, emailBelongsToAnotherUser, incrementVerificationAttempts,
+  readEmailSetting, readVerification, recordVerificationRequest, saveEmailEnabled, saveVerification,
+  verificationRetryAfter
 } from './email-settings-repository.ts';
 
 const MINUTE = 60_000;
@@ -28,7 +29,9 @@ export function getBudgetEmailSettings(db: Db, config: SettingsConfig, userId: s
   const verification = readVerification(db, userId);
   const pending = verification && verification.expiresAt > now ? verification : undefined;
   const usesServerDefault =
-    personal === undefined && userId === config.demoUserId && Boolean(config.smtp?.to);
+    (personal === undefined || personal.email === null)
+    && userId === config.demoUserId
+    && Boolean(config.smtp?.to);
   return {
     available: config.smtp !== undefined,
     email: personal?.email ?? null,
@@ -113,9 +116,13 @@ export function updateEmailEnabled(db: Db, config: SettingsConfig, userId: strin
   }
   db.transaction(() => {
     const personal = readEmailSetting(db, userId);
-    if (value && !personal?.email) throw new AppError('EMAIL_NOT_VERIFIED', 422, '请先验证收件邮箱');
-    if (value && !config.smtp) throw new AppError('EMAIL_NOT_CONFIGURED', 503, '服务器未配置邮件服务');
-    saveEmailEnabled(db, userId, personal?.email ?? null, value);
+    const serverDefault = userId === config.demoUserId && Boolean(config.smtp?.to);
+    if (!config.smtp) throw new AppError('EMAIL_NOT_CONFIGURED', 503, '服务器未配置邮件服务');
+    if (value && !personal?.email && !serverDefault) {
+      throw new AppError('EMAIL_NOT_VERIFIED', 422, '请先验证收件邮箱');
+    }
+    if (value && !personal?.email) deleteEmailSetting(db, userId);
+    else saveEmailEnabled(db, userId, personal?.email ?? null, value);
     if (!value) cancelPendingEmails(db, userId);
   }).immediate();
 }

@@ -72,6 +72,11 @@ export function saveEmailEnabled(db: Db, userId: string, email: string | null, e
   ).run(userId, email, Number(enabled));
 }
 
+/** 主账号重新开启服务器默认收件人时删除个人覆盖行，恢复 SMTP_TO 回退。 */
+export function deleteEmailSetting(db: Db, userId: string): void {
+  db.prepare('DELETE FROM budget_email_settings WHERE user_id = ?').run(userId);
+}
+
 /** 关闭提醒时把未送达的任务降为普通告警，重开后不会补发。 */
 export function cancelPendingEmails(db: Db, userId: string): void {
   db.prepare(

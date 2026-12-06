@@ -119,6 +119,7 @@
 | 预算等级 | `level` | `normal` / `near`（≥ 80%）/ `over`（≥ 100%） | 「警告/危险」 |
 | 告警阈值 | `alertThresholds` | 预算触达后写入 `budget_alerts` 的百分比阈值，去重升序；空数组表示关闭提醒 | 「提醒阈值」 |
 | 超支提醒 | budget alert | `level` 变为 `near` 或 `over` 时触发的通知（邮件 / QQ 机器人，待定） | 「预警」 |
+| 服务器默认收件人 | server default recipient（`SMTP_TO`） | 部署者配置的主账号默认收件地址；主账号设置并验证个人邮箱后以个人设置为准，显式关闭后可重新开启 | 「固定邮箱」「默认邮箱」 |
 
 ## 8. 协作与工程
 

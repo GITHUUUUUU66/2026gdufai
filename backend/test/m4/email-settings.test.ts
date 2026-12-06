@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../../src/app.ts';
 import type { AppConfig } from '../../src/config/index.ts';
+import { loadSmtpConfig } from '../../src/config/smtp.ts';
 import { openDatabase } from '../../src/db/client.ts';
 import { seedCategories } from '../../src/db/seed/categories.ts';
 import { seedDemoUser } from '../../src/db/seed/users.ts';
@@ -12,7 +13,8 @@ vi.mock('nodemailer', () => ({ default: { createTransport: () => ({ sendMail }) 
 
 const settingsPath = '/api/budgets/email-settings';
 const testSmtp = {
-  host: 'smtp.example.test', port: 465, user: 'sender@example.test', password: 'test-only'
+  host: 'smtp.example.test', port: 465, user: 'sender@example.test', password: 'test-only',
+  codeSecret: 'test-only-code-secret'
 };
 const resources: Array<() => Promise<void>> = [];
 
@@ -172,7 +174,10 @@ describe('预算邮件的个人邮箱设置', () => {
     expect((await admin.get()).body).not.toContain('legacy@example.test');
     expect((await admin.get()).json()).toMatchObject({ usesServerDefault: true, enabled: true });
 
-    expect((await admin.toggle(false)).json()).toMatchObject({ usesServerDefault: false, enabled: false });
+    expect((await admin.toggle(false)).json()).toMatchObject({ usesServerDefault: true, enabled: false });
+    expect((await admin.toggle(true)).statusCode).toBe(200);
+    expect((await admin.get()).json()).toMatchObject({ usesServerDefault: true, enabled: true, email: null });
+    expect((await admin.toggle(false)).statusCode).toBe(200);
     expect((await admin.requestCode('first@example.test')).statusCode).toBe(202);
     expect((await admin.confirm(receivedCode())).json()).toMatchObject({ email: 'first@example.test', enabled: false });
     expect((await admin.toggle(true)).statusCode).toBe(200);
@@ -190,5 +195,15 @@ describe('预算邮件的个人邮箱设置', () => {
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({
       to: 'new@example.test', subject: expect.stringContaining('80%')
     }));
+  });
+
+  it('EMAIL_CODE_SECRET 独立于 SMTP_PASSWORD，未配置时回落', () => {
+    const base = {
+      SMTP_HOST: 'smtp.example.test', SMTP_PORT: '465', SMTP_USER: 'sender@example.test',
+      SMTP_PASSWORD: 'password-only'
+    };
+    expect(loadSmtpConfig(base).smtp?.codeSecret).toBe('password-only');
+    expect(loadSmtpConfig({ ...base, EMAIL_CODE_SECRET: 'dedicated-code-secret' }).smtp?.codeSecret)
+      .toBe('dedicated-code-secret');
   });
 });

@@ -121,7 +121,7 @@ describe('预算提醒邮件', () => {
     db,
     config: {
       ...config,
-      smtp: { host: 'smtp.example.test', port: 465, user: 'from@example.test', password: 'test', to: 'to@example.test' }
+      smtp: { host: 'smtp.example.test', port: 465, user: 'from@example.test', password: 'test', codeSecret: 'test-code', to: 'to@example.test' }
     }
   });
   afterAll(async () => {

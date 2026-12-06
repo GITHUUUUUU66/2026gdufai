@@ -62,3 +62,32 @@ it('从预算设置发验证码、确认绑定、关闭提醒，切换账本后�
     mounted.unmount();
   }
 });
+
+it('仅使用服务器默认收件人的主账号关闭后仍可重新开启', async () => {
+  vi.stubGlobal('Document', class {});
+  vi.stubGlobal('ShadowRoot', class {});
+  vi.stubGlobal('document', { activeElement: null });
+  const closed = {
+    available: true, email: null, pendingEmail: null, verificationStatus: null,
+    enabled: false, usesServerDefault: true
+  };
+  vi.mocked(api.getBudgetEmailSettings).mockResolvedValue(closed);
+  vi.mocked(api.setBudgetEmailEnabled).mockResolvedValue({ ...closed, enabled: true });
+
+  const mounted = mountUi(BudgetEmailSettings, {});
+  try {
+    const details = allNodes(mounted.root).find(n => n.kind === 'details')!;
+    Object.assign(details, { open: true });
+    await dispatch(details, 'toggle');
+    await vi.waitFor(() => expect(api.getBudgetEmailSettings).toHaveBeenCalledOnce());
+
+    const toggle = allNodes(mounted.root).find(n => n.props.role === 'switch')!;
+    expect(toggle.props['aria-checked']).toBe(false);
+    expect(visibleText(mounted.root)).toContain('可使用管理员配置的收件邮箱');
+    await dispatch(toggle, 'click');
+    await vi.waitFor(() => expect(api.setBudgetEmailEnabled).toHaveBeenCalledWith(true, expect.any(AbortSignal)));
+    expect(visibleText(mounted.root)).toContain('邮件提醒已开启');
+  } finally {
+    mounted.unmount();
+  }
+});

@@ -17,7 +17,7 @@ const status = ref('');
 let controller: AbortController | undefined;
 let polling = false;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-let remainingChecks = 20;
+let remainingChecks = 40;
 
 function cancel(): void {
   clearTimeout(refreshTimer);
@@ -40,7 +40,7 @@ async function run(
     busy.value = true;
     error.value = '';
     status.value = '';
-    remainingChecks = 20;
+    remainingChecks = 40;
   }
   const current = new AbortController();
   controller = current;
@@ -55,7 +55,12 @@ async function run(
       refreshTimer = setTimeout(() => { void run(getBudgetEmailSettings, '', true); }, 1500);
     }
   } catch (err: unknown) {
-    if (!current.signal.aborted) error.value = err instanceof Error ? err.message : '邮件设置请求失败，请重试';
+    if (current.signal.aborted) return;
+    if (background && remainingChecks-- > 0) {
+      refreshTimer = setTimeout(() => { void run(getBudgetEmailSettings, '', true); }, 1500);
+    } else {
+      error.value = err instanceof Error ? err.message : '邮件设置请求失败，请重试';
+    }
   } finally {
     if (controller === current) {
       controller = undefined;
@@ -104,7 +109,7 @@ onBeforeUnmount(cancel);
       <template v-else-if="settings">
         <p v-if="!settings.available" role="status">服务器暂未配置邮件服务。</p>
         <p v-if="settings.email">已绑定 <strong>{{ settings.email }}</strong></p>
-        <p v-else-if="settings.usesServerDefault">当前使用管理员配置的收件邮箱。</p>
+        <p v-else-if="settings.usesServerDefault">可使用管理员配置的收件邮箱。</p>
         <div v-if="settings.email || settings.usesServerDefault" class="mail-row">
           <p>预算邮件提醒{{ settings.enabled ? '已开启' : '已关闭' }}</p>
           <button type="button" role="switch" aria-label="预算邮件提醒" :aria-checked="settings.enabled"

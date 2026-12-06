@@ -150,7 +150,7 @@ describe('DSH 风格多用户鉴权与 SQLite 会话隔离', () => {
       authAdminUsername: 'demo_admin',
       authAdminPassword: 'demo-password123',
       smtp: {
-        host: 'smtp.example.test', port: 465, user: 'from@example.test', password: 'test', to: 'to@example.test'
+        host: 'smtp.example.test', port: 465, user: 'from@example.test', password: 'test', codeSecret: 'test-code', to: 'to@example.test'
       }
     });
     await seedAdminAccount(db, config);
