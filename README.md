@@ -8,6 +8,21 @@
 
 用一句话、一段语音或一张小票照片完成记账；用自然语言查账（「上个月吃饭花了多少？」）；为类别或总额设定月度预算并在接近或超支时提醒。信息不全时系统主动追问，而不是猜一个数。
 
+## 在线评审
+
+电脑或手机浏览器均可访问。[打开其喵记账](https://qimiaojizhang.cn/)
+
+| 评审账号 | 密码 |
+| --- | --- |
+| `qimiao_review` | `Qr8!IfJwH3gWASvZzUc26cijS2rV` |
+
+1. **智能记账**。录入一笔虚构的「午饭 20 元」，核对草稿后确认入账。也可以试传一张虚构小票或一段测试录音。
+2. **账单明细**。找到刚入账的记录，展开详情，核对金额、类别和录入方式。
+3. **自然语言查账**。回到首页问「本月花了多少？」或「本月餐饮支出是多少？」，对照账单核验结果。
+4. **月度预算**。设置测试预算，再录入支出，检查已用金额、剩余金额和达到告警阈值后的状态。
+
+同一个评审账号会保留此前的测试记录，请使用虚构数据。详细验收清单和问题反馈见 [Issue #161](https://github.com/Tarnishedtaffy/2026gdufai/issues/161)。
+
 ## 功能清单
 
 | # | 功能 | 模块 | 状态 | 验证方式 |
@@ -31,7 +46,7 @@
 
 ## 快速开始
 
-### Docker（推荐，评审使用）
+### Docker（本地复现）
 
 ```bash
 cp .env.example .env        # PowerShell: Copy-Item .env.example .env
@@ -208,7 +223,3 @@ M2 与 M4 由 `Z_Wen` 与 reviewer 临时承接；`docs/contracts/` 由该组维
 | [docs/decisions/](docs/decisions/) | 架构决策记录（ADR） |
 | [docs/agent-logs/](docs/agent-logs/) | AI 辅助编码过程记录 |
 | [docs/PROBLEMS_AND_GAPS.md](docs/PROBLEMS_AND_GAPS.md) | 遇到的问题与未完成项 |
-
-## 在线 Demo
-
-本项目按源码交付，不提供公网演示地址。评审与验收请按上文「快速开始」在本地或 Docker 运行；如需手机局域网测试，可将 Compose 的端口绑定改为 `0.0.0.0` 后访问宿主机 IP（仅限可信网络）。真实 AI 语音 / 完整追问验收与手机真机复测的遗留项见 [docs/PROBLEMS_AND_GAPS.md](docs/PROBLEMS_AND_GAPS.md)。
