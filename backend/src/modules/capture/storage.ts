@@ -39,6 +39,7 @@ const EXT_TO_MEDIA: ReadonlyMap<
   { readonly modality: 'image' | 'voice'; readonly mimeType: string; readonly maxBytes: number }
 > = new Map([
   ['.jpg', { modality: 'image', mimeType: 'image/jpeg', maxBytes: MAX_IMAGE_BYTES }],
+  ['.jpeg', { modality: 'image', mimeType: 'image/jpeg', maxBytes: MAX_IMAGE_BYTES }],
   ['.png', { modality: 'image', mimeType: 'image/png', maxBytes: MAX_IMAGE_BYTES }],
   ['.webp', { modality: 'image', mimeType: 'image/webp', maxBytes: MAX_IMAGE_BYTES }],
   ['.webm', { modality: 'voice', mimeType: 'audio/webm', maxBytes: MAX_AUDIO_BYTES }],
@@ -47,6 +48,14 @@ const EXT_TO_MEDIA: ReadonlyMap<
   ['.m4a', { modality: 'voice', mimeType: 'audio/mp4', maxBytes: MAX_AUDIO_BYTES }],
   ['.ogg', { modality: 'voice', mimeType: 'audio/ogg', maxBytes: MAX_AUDIO_BYTES }]
 ]);
+
+function inferSpecFromFileName(fileName: string | undefined): MediaSpec | undefined {
+  if (!fileName) {
+    return undefined;
+  }
+  const media = EXT_TO_MEDIA.get(extname(fileName).toLowerCase());
+  return media === undefined ? undefined : MIME_SPECS.get(media.mimeType);
+}
 
 function invalidSourceFailure(
   message: string,
@@ -192,12 +201,15 @@ export interface SaveCaptureUploadInput {
   readonly uploadDir: string;
   readonly bytes: Uint8Array;
   readonly mimeType: string;
+  readonly fileName?: string;
   readonly now?: Date;
 }
 
 /**
  * 校验并持久化上传的语音或图片文件到受控目录，返回相对路径 `sourceRef`。
- * 逐级检查父目录并禁用符号链接跟随，不返回宿主机绝对路径，也不接收内联 base64 字符串。
+ * 缺失或通用 MIME（`application/octet-stream` / `text/plain`）时按 `fileName`
+ * 扩展名兜底；逐级检查父目录并禁用符号链接跟随，不返回宿主机绝对路径，
+ * 也不接收内联 base64 字符串。
  */
 export async function saveCaptureUpload(input: SaveCaptureUploadInput): Promise<UploadSaveOutcome> {
   if (input.bytes.byteLength === 0) {
@@ -208,7 +220,11 @@ export async function saveCaptureUpload(input: SaveCaptureUploadInput): Promise<
   }
 
   const normalizedMime = input.mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
-  const spec = MIME_SPECS.get(normalizedMime);
+  const missingMime =
+    normalizedMime === '' ||
+    normalizedMime === 'application/octet-stream' ||
+    normalizedMime === 'text/plain';
+  const spec = missingMime ? inferSpecFromFileName(input.fileName) : MIME_SPECS.get(normalizedMime);
   if (spec === undefined) {
     return {
       ok: false,

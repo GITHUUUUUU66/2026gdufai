@@ -20,6 +20,13 @@ it('图片超过 10MB、音频超过 15MB、0 字节空文件或类型不支持�
   expect(validateAttachment(fakeFile('note.pdf', 'application/pdf', 100))).toContain('仅支持');
 });
 
+it('浏览器缺失 MIME 时按扩展名兜底，.jpeg 与 .jpg 行为一致', () => {
+  expect(validateAttachment(fakeFile('ok.jpeg', '', MAX_IMAGE_BYTES))).toBeNull();
+  expect(validateAttachment(fakeFile('ok.jpg', '', MAX_IMAGE_BYTES))).toBeNull();
+  expect(validateAttachment(fakeFile('empty.jpeg', '', 0))).toBe('文件为空，请选择非空图片或音频');
+  expect(validateAttachment(fakeFile('note.pdf', '', 100))).toContain('仅支持');
+});
+
 it('聊天上传超大图片时阻止提交并提示', async () => {
   const submitted = vi.fn();
   const ui = mountUi(ChatComposer, { modelValue: '', busy: false, onSubmitAttachment: submitted });

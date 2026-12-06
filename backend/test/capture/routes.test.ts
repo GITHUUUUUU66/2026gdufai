@@ -212,6 +212,23 @@ describe('M1 第二阶段：/api/capture/uploads 与 /api/capture/extract HTTP �
       byteLength: JPEG_BYTES.byteLength
     });
 
+    // 缺失 MIME 的 .jpeg 按扩展名兜底（201）
+    const okJpegWithoutMime = buildMultipartBody('b-jpeg-no-mime', [
+      { name: 'file', filename: 'receipt.jpeg', bytes: JPEG_BYTES }
+    ]);
+    const resJpegWithoutMime = await app.inject({
+      method: 'POST',
+      url: '/api/capture/uploads',
+      headers: { 'content-type': okJpegWithoutMime.contentType },
+      payload: okJpegWithoutMime.payload
+    });
+    expect(resJpegWithoutMime.statusCode).toBe(201);
+    expect(resJpegWithoutMime.json()).toMatchObject({
+      sourceRef: expect.stringMatching(/\.jpg$/),
+      modality: 'image',
+      mimeType: 'image/jpeg'
+    });
+
     // WebM / MP3 / M4A / OGG 合法魔数音频上传（201）
     for (const validAudio of [
       {
