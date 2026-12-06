@@ -20,7 +20,7 @@ import {
   voidTransaction,
   type OriginalTransaction
 } from './repository.ts';
-import type { CategoryRow, Direction, RawBatch, RawRecord } from './types.ts';
+import type { CategoryKind, CategoryRow, Direction, RawBatch, RawRecord } from './types.ts';
 
 /** 契约 §1.5 登记的反馈码。 */
 export type FeedbackCode =
@@ -61,7 +61,7 @@ export interface RecordResult {
   readonly transactionId: string | null;
   readonly direction: Direction;
   readonly occurredAt: string | null;
-  readonly category: { id: number; name: string; kind: Direction } | null;
+  readonly category: { id: number; name: string; kind: CategoryKind } | null;
   readonly confidence: number | null;
   /** 退款/还款匹配到的原账单 id；未匹配为 null。 */
   readonly matchedTransactionId: string | null;
@@ -99,7 +99,7 @@ function toView(category: CategoryRow | null): RecordResult['category'] {
 
 /** 按方向选兜底类别：支出取「其他」，收入取「其他收入」。 */
 function fallbackCategory(categories: readonly CategoryRow[], direction: Direction | null): CategoryRow | null {
-  const kind: Direction = direction ?? 'expense';
+  const kind: CategoryKind = direction ?? 'expense';
   const name = kind === 'expense' ? '其他' : '其他收入';
   return categories.find((item) => item.kind === kind && item.name === name) ?? null;
 }
@@ -342,12 +342,21 @@ type OriginalResolution =
   | { readonly status: 'settled' };
 
 /** 按契约 §1.8 解析显式原账单：未来/不存在/跨用户/已作废 → not_found；已结清单独区分。 */
-function resolveOriginal(db: Db, record: RawRecord, now: Date): OriginalResolution {
+function resolveOriginal(
+  db: Db,
+  record: RawRecord,
+  now: Date,
+  allowLoan = false
+): OriginalResolution {
   if (record.originalTransactionId === null) {
     return { status: 'not_found' };
   }
   const original = getTransactionById(db, record.originalTransactionId, record.userId);
-  if (original === null || original.entryType !== 'normal') {
+  if (original === null) {
+    return { status: 'not_found' };
+  }
+  const entryTypeAllowed = original.entryType === 'normal' || (allowLoan && original.entryType === 'loan');
+  if (!entryTypeAllowed) {
     return { status: 'not_found' };
   }
   if (Date.parse(original.occurredAt) > now.getTime()) {
@@ -361,6 +370,14 @@ function resolveOriginal(db: Db, record: RawRecord, now: Date): OriginalResoluti
 }
 
 /** 退款/还款兜底类别：收入取「其他收入」，支出取「其他」。 */
+function repaymentCategory(categories: readonly CategoryRow[]): CategoryRow | null {
+  return (
+    categories.find((item) => item.kind === 'liability' && item.name === '本金还款') ??
+    categories.find((item) => item.kind === 'liability' && item.direction === 'expense') ??
+    null
+  );
+}
+
 function specialFallbackCategory(
   categories: readonly CategoryRow[],
   direction: Direction
@@ -608,7 +625,7 @@ function handleRepayment(
     );
   }
 
-  const resolution = resolveOriginal(db, record, now);
+  const resolution = resolveOriginal(db, record, now, true);
   if (resolution.status !== 'ok') {
     if (!askedOriginal) {
       const code =
@@ -684,7 +701,11 @@ function handleRepayment(
       batch,
       record,
       round,
-      { ...resolved, direction: 'expense', category: specialFallbackCategory(categories, 'expense') },
+      {
+        ...resolved,
+        direction: 'expense',
+        category: repaymentCategory(categories) ?? specialFallbackCategory(categories, 'expense')
+      },
       feedback,
       original.id,
       'repayment',
@@ -817,18 +838,19 @@ function processRecord(
   const feedback: FeedbackItem[] = [...timeFeedback];
   let direction: Direction;
   let directionSource: 'explicit' | 'category' = record.direction !== null ? 'explicit' : 'category';
+  const categoryDirection = category?.direction ?? null;
 
-  if (record.direction !== null && category !== null && category.kind !== record.direction) {
+  if (record.direction !== null && categoryDirection !== null && categoryDirection !== record.direction) {
     if (round === 0) {
       return persistPending(db, batch, record, round, [blocking('direction', 'CATEGORY_KIND_MISMATCH')]);
     }
-    direction = category.kind;
+    direction = categoryDirection;
     directionSource = 'category';
     feedback.push(warning('direction', 'DIRECTION_FORCED_BY_CATEGORY'));
   } else if (record.direction !== null) {
     direction = record.direction;
-  } else if (category !== null) {
-    direction = category.kind;
+  } else if (categoryDirection !== null) {
+    direction = categoryDirection;
   } else {
     const missing = [blocking('direction', 'MISSING_DIRECTION')];
     return persistPending(db, batch, record, round, missing, round >= MAX_FOLLOWUP_ROUNDS);
@@ -848,6 +870,9 @@ function processRecord(
   }
 
   const occurredDate = toShanghaiDate(occurredAt);
+  // 负债类别：资金流入记为非损益的 loan，资金流出记为 repayment（本金）；利息仍走 normal 支出。
+  const entryType: 'normal' | 'loan' | 'repayment' =
+    category?.kind === 'liability' ? (direction === 'income' ? 'loan' : 'repayment') : 'normal';
   const transactionId = `tx_${randomUUID()}`;
   const nowIso = nowIsoShanghai();
 
@@ -871,9 +896,9 @@ function processRecord(
     idempotencyKey: record.idempotencyKey,
     createdAt: nowIso,
     updatedAt: nowIso,
-    entryType: 'normal' as const,
+    entryType,
     matchedTransactionId: null,
-    principalCents: null,
+    principalCents: entryType === 'repayment' ? amountCents : null,
     settledAt: null
   };
   const intakeInput = {

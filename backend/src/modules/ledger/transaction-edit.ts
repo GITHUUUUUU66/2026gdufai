@@ -28,11 +28,23 @@ function transactionNotFound(id: string): AppError {
 function findTransaction(db: Db, id: string, userId: string): EditRow | null {
   const row = db
     .prepare(
-      `SELECT id, direction, amount_cents, merchant, occurred_at, category_id, status, entry_type
-         FROM transactions WHERE id = ? AND user_id = ?`
+      `SELECT t.id, t.direction, t.amount_cents, t.merchant, t.occurred_at, t.category_id,
+              t.status, t.entry_type
+         FROM transactions t WHERE t.id = ? AND t.user_id = ?`
     )
     .get(id, userId) as EditRow | undefined;
   return row ?? null;
+}
+
+/** 负债原单是否已有已确认的本金还款（有则禁止修改/作废，避免剩余本金与 settled_at 失真）。 */
+function hasConfirmedRepayment(db: Db, transactionId: string): boolean {
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) AS count FROM transactions
+        WHERE matched_transaction_id = ? AND entry_type = 'repayment' AND status = 'confirmed'`
+    )
+    .get(transactionId) as { count: number };
+  return row.count > 0;
 }
 
 function isRealCalendarDate(value: string): boolean {
@@ -93,7 +105,7 @@ export interface PatchedTransaction {
   readonly merchant: string | null;
   readonly occurredAt: string;
   readonly status: string;
-  readonly category: { id: number; name: string; kind: 'expense' | 'income' } | null;
+  readonly category: { id: number; name: string; kind: 'expense' | 'income' | 'liability' } | null;
 }
 
 /** 修改账单：分类 / 金额 / 商户 / 时间；改分类时同步学习规则。 */
@@ -109,8 +121,17 @@ export function patchTransaction(
   if (current === null) {
     throw transactionNotFound(id);
   }
-  if (current.entry_type !== 'normal') {
+  const isLoan = current.entry_type === 'loan';
+  if (current.entry_type !== 'normal' && !isLoan) {
     invalid('中性记录不允许直接修改', 'entryType');
+  }
+  if (isLoan) {
+    if (input.categoryId !== undefined) {
+      invalid('负债账单不允许修改类别', 'categoryId');
+    }
+    if (hasConfirmedRepayment(db, id)) {
+      invalid('已产生本金还款的负债账单不可修改', 'entryType');
+    }
   }
   if (current.status !== 'confirmed') {
     invalid('已作废的账单不可修改', 'status');
@@ -130,15 +151,20 @@ export function patchTransaction(
       invalid('categoryId 必须是正整数', 'categoryId');
     }
     const category = db
-      .prepare('SELECT id, kind FROM categories WHERE id = ? AND is_active = 1')
-      .get(input.categoryId as number) as { id: number; kind: 'expense' | 'income' } | undefined;
+      .prepare('SELECT id, kind, direction FROM categories WHERE id = ? AND is_active = 1')
+      .get(input.categoryId as number) as
+      | { id: number; kind: 'expense' | 'income' | 'liability'; direction: 'expense' | 'income' }
+      | undefined;
+    if (category?.kind === 'liability') {
+      invalid('负债类别不能用于普通账单', 'categoryId');
+    }
     if (category === undefined) {
       throw new AppError('CATEGORY_NOT_FOUND', 404, `类别 ${input.categoryId} 不存在`, {
         field: 'categoryId'
       });
     }
     categoryId = category.id;
-    direction = category.kind;
+    direction = category.direction;
     changedCategory = category.id !== current.category_id;
   }
 
@@ -214,7 +240,7 @@ export function patchTransaction(
       ).run(userId, merchant.trim(), categoryId, now);
     }
 
-    if (changedAmount || changedCategory || changedOccurredAt) {
+    if (current.entry_type === 'normal' && (changedAmount || changedCategory || changedOccurredAt)) {
       recalcBudgetForTransaction(db, userId, toShanghaiDate(current.occurred_at), current.category_id, emailEnabled);
       if (changedCategory || changedOccurredAt) {
         recalcBudgetForTransaction(db, userId, toShanghaiDate(occurredAt), categoryId, emailEnabled);
@@ -240,7 +266,7 @@ export function patchTransaction(
         status: string;
         category_id: number | null;
         category_name: string | null;
-        category_kind: 'expense' | 'income' | null;
+        category_kind: 'expense' | 'income' | 'liability' | null;
       }
     | undefined;
 
@@ -268,7 +294,12 @@ export function voidTransactionById(db: Db, id: string, userId: string, emailEna
     throw transactionNotFound(id);
   }
   if (current.entry_type !== 'normal') {
-    invalid('中性记录不允许直接作废', 'entryType');
+    if (current.entry_type !== 'loan') {
+      invalid('中性记录不允许直接作废', 'entryType');
+    }
+    if (hasConfirmedRepayment(db, id)) {
+      invalid('已产生本金还款的负债账单不可作废', 'entryType');
+    }
   }
   if (current.status !== 'void') {
     db.transaction(() => {

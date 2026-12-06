@@ -20,7 +20,7 @@ export interface ClassifyInput {
 }
 
 function matchesDirection(category: CategoryRow, direction: Direction | null): boolean {
-  return direction === null || category.kind === direction;
+  return direction === null || category.direction === direction;
 }
 
 function findKeywordMatch(

@@ -1,11 +1,13 @@
 import type { Db } from '../../db/client.ts';
 import { nowIsoShanghai } from '../../shared/time.ts';
-import type { CategoryRow, Direction, UserCategoryRule } from './types.ts';
+import type { CategoryKind, CategoryRow, Direction, LiabilityType, UserCategoryRule } from './types.ts';
 
 interface CategoryDbRow {
   id: number;
   name: string;
-  kind: Direction;
+  kind: CategoryKind;
+  direction: Direction;
+  liability_type: LiabilityType | null;
   keywords: string;
   is_preset: number;
 }
@@ -27,7 +29,7 @@ export function findConfirmedReceipt(db: Db, id: string, userId: string): { sour
 export function listCategories(db: Db): CategoryRow[] {
   const rows = db
     .prepare(
-      'SELECT id, name, kind, keywords, is_preset FROM categories WHERE is_active = 1 ORDER BY sort_order, id'
+      'SELECT id, name, kind, direction, liability_type, keywords, is_preset FROM categories WHERE is_active = 1 ORDER BY sort_order, id'
     )
     .all() as CategoryDbRow[];
 
@@ -35,6 +37,9 @@ export function listCategories(db: Db): CategoryRow[] {
     id: row.id,
     name: row.name,
     kind: row.kind,
+    // 兼容 v1.17 之前直接写库的自定义类别（direction 为空时按 kind 回退）。
+    direction: row.direction ?? (row.kind === 'income' ? 'income' : 'expense'),
+    liabilityType: row.liability_type,
     keywords: JSON.parse(row.keywords) as string[],
     isPreset: row.is_preset === 1
   }));
@@ -83,7 +88,7 @@ export interface TransactionInput {
   readonly idempotencyKey: string;
   readonly createdAt: string;
   readonly updatedAt: string;
-  readonly entryType: 'normal' | 'refund' | 'repayment';
+  readonly entryType: 'normal' | 'refund' | 'repayment' | 'loan';
   readonly matchedTransactionId: string | null;
   /** 还款本金（分）；非还款记录为 null。 */
   readonly principalCents: number | null;
@@ -94,7 +99,7 @@ export interface TransactionInput {
 export interface TransactionView {
   readonly direction: Direction;
   readonly occurredAt: string;
-  readonly category: { id: number; name: string; kind: Direction } | null;
+  readonly category: { id: number; name: string; kind: CategoryKind } | null;
   readonly matchedTransactionId: string | null;
 }
 
@@ -218,7 +223,7 @@ export function findTransactionByIdempotencyKey(
         matched_transaction_id: string | null;
         category_id: number | null;
         category_name: string | null;
-        category_kind: Direction | null;
+        category_kind: CategoryKind | null;
       }
     | undefined;
 
@@ -339,7 +344,7 @@ export function getTransactionView(db: Db, transactionId: string): TransactionVi
         matched_transaction_id: string | null;
         category_id: number | null;
         category_name: string | null;
-        category_kind: Direction | null;
+        category_kind: CategoryKind | null;
       }
     | undefined;
 
@@ -360,7 +365,9 @@ export function getTransactionView(db: Db, transactionId: string): TransactionVi
 export interface CategoryItem {
   readonly id: number;
   readonly name: string;
-  readonly kind: Direction;
+  readonly kind: CategoryKind;
+  readonly direction: Direction;
+  readonly liabilityType: LiabilityType | null;
   readonly color: string;
   readonly icon: string;
   readonly isPreset: boolean;
@@ -371,12 +378,14 @@ export interface CategoryItem {
 export function listCategoryItems(db: Db): CategoryItem[] {
   const rows = db
     .prepare(
-      'SELECT id, name, kind, color, icon, is_preset, is_active FROM categories ORDER BY sort_order, id'
+      'SELECT id, name, kind, direction, liability_type, color, icon, is_preset, is_active FROM categories ORDER BY sort_order, id'
     )
     .all() as Array<{
     id: number;
     name: string;
-    kind: Direction;
+    kind: CategoryKind;
+    direction: Direction;
+    liability_type: LiabilityType | null;
     color: string;
     icon: string;
     is_preset: number;
@@ -387,6 +396,8 @@ export function listCategoryItems(db: Db): CategoryItem[] {
     id: row.id,
     name: row.name,
     kind: row.kind,
+    direction: row.direction ?? (row.kind === 'income' ? 'income' : 'expense'),
+    liabilityType: row.liability_type,
     color: row.color,
     icon: row.icon,
     isPreset: row.is_preset === 1,

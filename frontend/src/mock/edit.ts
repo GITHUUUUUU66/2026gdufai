@@ -20,7 +20,7 @@ export function mockPatchTransaction(id: string, input: PatchTransactionInput): 
     const cat = MOCK_CATEGORIES.find(c => c.id === input.categoryId);
     if (!cat) throw createApiError('CATEGORY_NOT_FOUND', `类别 ${input.categoryId} 不存在`, 'categoryId');
     tx.category = { id: cat.id, name: cat.name, color: cat.color, icon: cat.icon };
-    tx.direction = cat.kind;
+    tx.direction = cat.kind === 'income' ? 'income' : 'expense';
   }
   if (input.amountCents !== undefined) {
     if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) {

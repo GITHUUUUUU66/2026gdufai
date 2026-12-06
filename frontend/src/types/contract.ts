@@ -4,6 +4,9 @@ import type { CaptureFeedbackCode } from '@gduf/capture-flow';
 export { captureFeedbackText as feedbackText } from '@gduf/capture-flow';
 
 export type Direction = 'expense' | 'income';
+/** 类别类型：负债类别（贷款/借款/本金还款）不参与收支统计。 */
+export type CategoryKind = Direction | 'liability';
+export type LiabilityType = 'loan' | 'borrowing';
 export type StatsDirection = 'all' | Direction;
 export type Modality = 'text' | 'voice' | 'image';
 export type ImportStatus = 'confirmed' | 'pending_followup' | 'duplicate' | 'rejected';
@@ -99,7 +102,10 @@ export interface ImportResult {
 export interface CategoryItem {
   id: number;
   name: string;
-  kind: Direction;
+  kind: CategoryKind;
+  /** 现金流方向；负债类别必填，普通类别等于 kind。 */
+  direction: Direction;
+  liabilityType: LiabilityType | null;
   color: string;
   icon: string;
   isPreset: boolean;
@@ -189,7 +195,7 @@ export interface TransactionFilter {
   from: string | null;
   to: string | null;
   direction: Direction | null;
-  entryType: 'normal' | 'refund' | 'repayment' | 'all';
+  entryType: 'normal' | 'refund' | 'repayment' | 'loan' | 'all';
   keyword: string | null;
 }
 
@@ -225,7 +231,7 @@ export interface TransactionItem {
     baselineMonthCount: number;
     baselineTransactionCount: number;
   } | null;
-  entryType?: 'normal' | 'refund' | 'repayment';
+  entryType?: 'normal' | 'refund' | 'repayment' | 'loan';
   settledAt?: string | null;
   /** 契约 §2.3 v1.6：退款/还款匹配到的原账单 id；normal 或未匹配为 null。 */
   matchedTransactionId?: string | null;
@@ -303,7 +309,7 @@ export interface TransactionQuery {
   direction?: Direction | null;
   from?: string | null;
   to?: string | null;
-  entryType?: 'normal' | 'refund' | 'repayment' | 'all';
+  entryType?: 'normal' | 'refund' | 'repayment' | 'loan' | 'all';
   keyword?: string | null;
 }
 
@@ -321,10 +327,19 @@ export interface PatchedTransaction {
   merchant: string | null;
   occurredAt: string;
   status: string;
-  category: { id: number; name: string; kind: Direction } | null;
+  category: { id: number; name: string; kind: CategoryKind } | null;
 }
 
 export interface VoidTransactionResult {
   id: string;
   status: 'void';
+}
+
+export interface LiabilityBalance {
+  totalCents: number;
+  loanCents: number;
+  borrowingCents: number;
+  openLoanCount: number;
+  openBorrowingCount: number;
+  asOf: string;
 }

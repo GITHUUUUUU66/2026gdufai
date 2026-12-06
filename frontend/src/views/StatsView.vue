@@ -8,6 +8,7 @@ import { formatCents } from '../utils/money';
 import AmountText from '../components/AmountText.vue';
 import EmptyState from '../components/EmptyState.vue';
 import LoadingSkeleton from '../components/LoadingSkeleton.vue';
+import StatsLiabilityCard from '../components/StatsLiabilityCard.vue';
 import QueryPanel from '../components/QueryPanel.vue';
 import StatsAuditCard from '../components/StatsAuditCard.vue';
 import StatsCategoryPanel from '../components/StatsCategoryPanel.vue';
@@ -100,6 +101,7 @@ onMounted(() => { void loadStats(); });
         <div class="kpi-card"><span class="kpi-label">总支出</span><strong class="kpi-val"><AmountText :cents="data.summary.expenseCents" direction="expense" /></strong></div>
         <div class="kpi-card"><span class="kpi-label">总收入</span><strong class="kpi-val"><AmountText :cents="data.summary.incomeCents" direction="income" /></strong></div>
         <div class="kpi-card"><span class="kpi-label">净收支</span><strong class="kpi-val"><AmountText :cents="data.summary.netCents" /></strong></div>
+        <StatsLiabilityCard />
         <div class="kpi-card"><span class="kpi-label">笔数</span><strong class="kpi-val">{{ data.summary.count }} 笔</strong></div>
         <div class="kpi-card"><span class="kpi-label">最高支出类别</span><strong class="kpi-val">{{ data.summary.topCategory?.name ?? '—' }}</strong></div>
       </div>

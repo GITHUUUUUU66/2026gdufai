@@ -16,7 +16,7 @@ export interface TransactionListQuery {
   readonly limit?: number;
   readonly cursor?: string;
   /** 默认只列正常账单；all 表示包含退款/还款的中性记录。 */
-  readonly entryType?: 'normal' | 'refund' | 'repayment' | 'all';
+  readonly entryType?: 'normal' | 'refund' | 'repayment' | 'loan' | 'all';
   /** 按商户或完整备注模糊匹配（trim 后最长 50 个 Unicode code point）。 */
   readonly keyword?: string;
 }
@@ -38,7 +38,7 @@ export interface TransactionItem {
   anomalyFlag: boolean;
   /** v1.16：单笔异常原因；非异常为 null。 */
   anomalyReason: TransactionAnomalyReason | null;
-  entryType: 'normal' | 'refund' | 'repayment';
+  entryType: 'normal' | 'refund' | 'repayment' | 'loan';
   settledAt: string | null;
   /** v1.6：退款/还款匹配到的原账单 id；normal 或未匹配为 null。 */
   matchedTransactionId: string | null;
@@ -51,7 +51,7 @@ export interface TransactionListResult {
     from: string | null;
     to: string | null;
     direction: 'expense' | 'income' | null;
-    entryType: 'normal' | 'refund' | 'repayment' | 'all';
+    entryType: 'normal' | 'refund' | 'repayment' | 'loan' | 'all';
     keyword: string | null;
   };
   summary: { count: number; expenseCents: number; incomeCents: number };
@@ -170,7 +170,7 @@ interface ListRow {
   category_name: string | null;
   category_color: string | null;
   category_icon: string | null;
-  entry_type: 'normal' | 'refund' | 'repayment';
+  entry_type: 'normal' | 'refund' | 'repayment' | 'loan';
   settled_at: string | null;
   matched_transaction_id: string | null;
 }

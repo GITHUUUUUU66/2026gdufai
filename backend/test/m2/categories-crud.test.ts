@@ -54,11 +54,11 @@ async function createCategory(name: string, kind: 'expense' | 'income' = 'expens
 }
 
 describe('类别 CRUD', () => {
-  it('创建自定义类别，ID 从 14 起自增', async () => {
+  it('创建自定义类别，ID 从 18 起自增', async () => {
     const result = await createCategory('宠物');
     expect(result.status).toBe(201);
     expect(result.body).toMatchObject({ name: '宠物', kind: 'expense', isPreset: false, isActive: true });
-    expect((result.body as { id: number }).id).toBe(14);
+    expect((result.body as { id: number }).id).toBe(18);
   });
 
   it('PATCH 空对象或数组请求体返回 422', async () => {

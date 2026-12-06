@@ -35,10 +35,10 @@ it('mock 审计按类别与方向对比基线中位数，并给出金额与百�
 
   const salary = res.incomeBelowMedian.find(item => item.categoryId === 9)!;
   expect(salary).toMatchObject({ observedCents: 150000, medianCents: 200000, deltaCents: -50000, deltaPercent: -25, isNew: false });
-  expect(res.newIncomeCategories.map(item => item.categoryId)).toEqual([12]);
+  expect(res.newIncomeCategories).toEqual([]);
 
   expect(res.summary.expense).toEqual({ observedCents: 32350, medianCents: 3800, deltaCents: 28550, deltaPercent: 751.3 });
-  expect(res.summary.income).toEqual({ observedCents: 1350000, medianCents: 200000, deltaCents: 1150000, deltaPercent: 575 });
+  expect(res.summary.income).toEqual({ observedCents: 150000, medianCents: 200000, deltaCents: -50000, deltaPercent: -25 });
 });
 
 it('基线不足、空月与非法月份分别返回对应状态或 422', () => {
@@ -58,7 +58,9 @@ it('基线不足、空月与非法月份分别返回对应状态或 422', () => 
 });
 
 it('卡片展示支出偏高、收入偏低与新增类别，并支持切换审计月', async () => {
-  vi.mocked(getMonthlyAudit).mockResolvedValue(mockMonthlyAudit('2026-11', MOCK_NOW));
+  const result = mockMonthlyAudit('2026-11', MOCK_NOW);
+  result.newIncomeCategories = [{ categoryId: 11, categoryName: '其他收入', direction: 'income', observedCents: 12000, medianCents: 0, deltaCents: 12000, deltaPercent: null, isNew: true }];
+  vi.mocked(getMonthlyAudit).mockResolvedValue(result);
   const mounted = mountUi(StatsAuditCard, {});
   try {
     await new Promise(resolve => setTimeout(resolve, 0));

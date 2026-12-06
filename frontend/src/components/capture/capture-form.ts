@@ -85,7 +85,14 @@ export function applyConfirmedEditToSnapshot(
         direction: updated.direction, occurredAt: updated.occurredAt,
       },
       result: row.result
-        ? { ...row.result, direction: updated.direction, occurredAt: updated.occurredAt, category: updated.category }
+        ? {
+            ...row.result,
+            direction: updated.direction,
+            occurredAt: updated.occurredAt,
+            category: updated.category
+              ? { ...updated.category, kind: updated.category.kind as 'expense' | 'income' }
+              : null
+          }
         : row.result,
     } : row),
   };

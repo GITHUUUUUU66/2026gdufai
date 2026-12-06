@@ -17,6 +17,7 @@ import {
 } from '../capture/index.ts';
 import { processBatch } from './intake.ts';
 import { buildRecordingProgress, buildStats, type StatsDirection, type StatsDimension, type StatsOrder } from './stats.ts';
+import { buildLiabilityBalance } from './liability-balance.ts';
 import { listTransactions, type TransactionListQuery } from './transactions.ts';
 import { findConfirmedReceipt, listCategoryItems } from './repository.ts';
 import { parseBatch } from './validation.ts';
@@ -176,6 +177,10 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
     return reply.send(listCategoryItems(app.db));
   });
 
+  app.get('/api/stats/liability-balance', async (request, reply) => {
+    return reply.send(buildLiabilityBalance(app.db, request.authUserId));
+  });
+
   app.get('/api/stats/recording-progress', async (request, reply) => {
     return reply.send(buildRecordingProgress(app.db, request.authUserId));
   });
@@ -229,9 +234,10 @@ export async function registerLedgerRoutes(app: FastifyInstance, options: Ledger
           : entryTypeText === 'all' ||
               entryTypeText === 'normal' ||
               entryTypeText === 'refund' ||
-              entryTypeText === 'repayment'
+              entryTypeText === 'repayment' ||
+              entryTypeText === 'loan'
             ? entryTypeText
-            : invalid('entryType 必须是 all / normal / refund / repayment'),
+            : invalid('entryType 必须是 all / normal / refund / repayment / loan'),
       keyword: firstValue(query.keyword)
     };
     if (listQuery.categoryId !== undefined && (!Number.isInteger(listQuery.categoryId) || listQuery.categoryId <= 0)) {
