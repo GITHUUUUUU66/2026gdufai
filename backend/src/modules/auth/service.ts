@@ -272,28 +272,39 @@ export async function loginWithPassword(
     });
   }
 
-  const account = findAccountByUsername(db, username);
-  const storedHash = account?.passwordHash ?? (await getDummyPasswordHash());
-  const matched = await verifyPassword(input.password, storedHash);
-  if (!account || account.disabled || !matched) {
-    rateLimiter.recordFailure(meta.ipAddress, username);
-    throw new AppError('UNAUTHORIZED', 401, '用户名或密码错误');
-  }
+  // 预占额度必须在所有退出路径释放；正常失败/成功落账后不再重复释放。
+  let reservationSettled = false;
+  try {
+    const account = findAccountByUsername(db, username);
+    const storedHash = account?.passwordHash ?? (await getDummyPasswordHash());
+    const matched = await verifyPassword(input.password, storedHash);
+    if (!account || account.disabled || !matched) {
+      rateLimiter.recordFailure(meta.ipAddress, username);
+      reservationSettled = true;
+      throw new AppError('UNAUTHORIZED', 401, '用户名或密码错误');
+    }
 
-  rateLimiter.reset(meta.ipAddress, username);
-  const now = nowIsoShanghai();
-  pruneExpiredSessions(db, now);
-  const { sessionId, token } = createSessionRecord(db, config, account.userId, meta);
-  return {
-    user: {
-      id: account.userId,
-      username: account.username,
-      nickname: account.nickname,
-      role: account.role
-    },
-    sessionId,
-    token
-  };
+    rateLimiter.reset(meta.ipAddress, username);
+    reservationSettled = true;
+    const now = nowIsoShanghai();
+    pruneExpiredSessions(db, now);
+    const { sessionId, token } = createSessionRecord(db, config, account.userId, meta);
+    return {
+      user: {
+        id: account.userId,
+        username: account.username,
+        nickname: account.nickname,
+        role: account.role
+      },
+      sessionId,
+      token
+    };
+  } catch (error) {
+    if (!reservationSettled) {
+      rateLimiter.cancelAttempt(meta.ipAddress, username);
+    }
+    throw error;
+  }
 }
 
 /** 从请求头解析 Cookie 会话或兼容 Bearer Token。 */

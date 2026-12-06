@@ -1127,6 +1127,20 @@
 - **人工审核**：已请求 PR #150 作者 `mianyoubiaoqing` 复核并合并；reviewer 不自行合并
 - **遗留问题**：无
 
+### LOG-Tarnishedtaffy-20261206-01
+
+- **时间**：2026-12-06 01:04（+08:00）
+- **工具/模型**：TraeCode / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：M2 鉴权 / `fix/auth-rate-limit-pending-release` / PR [#156](https://github.com/Tarnishedtaffy/2026gdufai/pull/156)
+- **任务**：修复 #149 合并后 review 发现的登录异常受限流预占泄漏
+- **代理做了什么**：
+  - `service.ts`：`loginWithPassword` 在 `beginAttempt` 后用 `reservationSettled` 标记正常失败/成功落账；非预期异常路径调用 `cancelAttempt`，避免 pending 保留到窗口过期
+  - 新增 `auth-rate-limit-pending.test.ts`：mock `verifyPassword` 抛异常，断言异常后仍可连续预占 5 次、第 6 次被拒绝
+- **决策**：独立修复 PR，不并入纯文档 #152；#149 已合并，按合并后跟进处理
+- **验证**：`pnpm -r typecheck`、`pnpm -r lint`、`pnpm -r test`（backend 461 项、frontend 207 项）通过
+- **人工审核**：待 PR #156 CI 与另一位协作者复核；作者不自行 approve / merge
+- **遗留问题**：无
+
 ### LOG-Tarnishedtaffy-20261206-34
 
 - **时间**：2026-12-06 01:50（+08:00）
@@ -1142,3 +1156,17 @@
 - **人工审核**：按仓库所有者指示，CI 通过后合并 #154
 - **遗留问题**：真机 384×693 / 360×800 复测仍需合入后完成
 
+### LOG-Tarnishedtaffy-20261206-35
+
+- **时间**：2026-12-06 02:00（+08:00）
+- **工具/模型**：Trae / DeepSeek-V4.1-Flash
+- **模块 / 分支 / PR**：交付收口 / `fix/auth-rate-limit-pending-release`、`docs/update-problems-and-gaps` / PR [#156](https://github.com/Tarnishedtaffy/2026gdufai/pull/156)、[#152](https://github.com/Tarnishedtaffy/2026gdufai/pull/152)
+- **任务**：按冲突审议结论，把 main 合入 #156 与 #152 分支，解决日志冲突并校准文档；只更新 PR 分支，不合并
+- **代理做了什么**：
+  - #156 合入 `main@b4c7c98`，按时间顺序保留 `LOG-Tarnishedtaffy-20261206-01` 与 `LOG-Tarnishedtaffy-20261206-34`
+  - #152 合入 `main@b4c7c98`，按时间顺序保留 `LOG-mianyoubiaoqing-20261205-07` 与 `LOG-mianyoubiaoqing-20261206-01`
+  - `docs/PROBLEMS_AND_GAPS.md` 基线改为 `main@b4c7c98`，并把公网/VPS 部署口径校准为按 README 的 Docker + 反代 + 生产鉴权清单执行
+- **决策**：仅解决冲突与文档口径，不合并 PR；先处理 #156，便于 #152 文档反映最终代码状态
+- **验证**：`git diff --check`；#156 运行 typecheck 与后端鉴权回归；#152 为纯文档变更，检查无冲突标记
+- **人工审核**：待 PR 作者/协作者复核后按团队流程合并
+- **遗留问题**：两个 PR 均未合并；#152 的 `#6` 留证与真机验收口径仍待团队确认
