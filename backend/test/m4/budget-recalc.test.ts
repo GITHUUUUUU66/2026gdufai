@@ -132,7 +132,7 @@ describe('预算提醒邮件', () => {
     expect(loadConfig({}).smtpMissingFields).toBeUndefined();
     const partial = loadConfig({ SMTP_HOST: 'smtp.example.test', SMTP_USER: 'from@example.test' });
     expect(partial.smtp).toBeUndefined();
-    expect(partial.smtpMissingFields).toEqual(['SMTP_PASSWORD', 'SMTP_TO']);
+    expect(partial.smtpMissingFields).toEqual(['SMTP_PASSWORD']);
     const complete = {
       SMTP_HOST: 'smtp.example.test',
       SMTP_USER: 'from@example.test',
@@ -140,6 +140,7 @@ describe('预算提醒邮件', () => {
       SMTP_TO: 'to@example.test'
     };
     expect(loadConfig(complete).smtp).toMatchObject({ port: 465, password: ' test password ' });
+    expect(loadConfig({ ...complete, SMTP_TO: '' }).smtp).toMatchObject({ user: 'from@example.test' });
     expect(() => loadConfig({ ...complete, SMTP_PORT: '65536' })).toThrow('SMTP_PORT');
     expect(() => loadConfig({ ...complete, SMTP_TO: 'invalid' })).toThrow('SMTP_TO');
   });
@@ -147,7 +148,7 @@ describe('预算提醒邮件', () => {
   it('从真实入账入口依次触发 80% 和 100%，重复入账与重算不会重复发送', async () => {
     const send = vi.fn<(message: { subject: string; text: string }) => Promise<void>>().mockResolvedValue(undefined);
     const log = { warn: vi.fn() };
-    const deliver = () => dispatchBudgetEmail(db, config.demoUserId, send, log);
+    const deliver = () => dispatchBudgetEmail(db, mailApp.config, send, log);
     const first = record({ amount: 79, direction: 'expense' });
     const second = record({ amount: 1, direction: 'expense' });
     const third = record({ amount: 20, direction: 'expense' });
@@ -162,7 +163,7 @@ describe('预算提醒邮件', () => {
     expect(send).toHaveBeenLastCalledWith({
       subject: expect.stringContaining('80%'),
       text: expect.stringContaining('80.00 元')
-    });
+    }, 'to@example.test');
 
     expect((await sendImport([third], mailApp)).status).toBe(201);
     await deliver();
@@ -170,7 +171,7 @@ describe('预算提醒邮件', () => {
     expect(send).toHaveBeenLastCalledWith({
       subject: expect.stringContaining('100%'),
       text: expect.stringContaining('100.00 元')
-    });
+    }, 'to@example.test');
     await sendImport([third], mailApp);
     await putBudget(totalBudget(), mailApp);
     await deliver();
@@ -195,7 +196,7 @@ describe('预算提醒邮件', () => {
       })
       .mockResolvedValueOnce(undefined);
     const log = { warn: vi.fn() };
-    const deliver = () => dispatchBudgetEmail(db, config.demoUserId, send, log, clock);
+    const deliver = () => dispatchBudgetEmail(db, mailApp.config, send, log, clock);
     await deliver();
     await deliver();
     expect(send).toHaveBeenCalledTimes(1);
@@ -225,7 +226,7 @@ describe('预算提醒邮件', () => {
       .mockRejectedValue(new Error('SMTP unavailable'));
     const log = { warn: vi.fn() };
     for (const now of [1000, 31000, 61000, 91000]) {
-      await dispatchBudgetEmail(db, config.demoUserId, send, log, () => now);
+      await dispatchBudgetEmail(db, mailApp.config, send, log, () => now);
     }
     expect(send).toHaveBeenCalledTimes(3);
     expect(log.warn).toHaveBeenLastCalledWith(

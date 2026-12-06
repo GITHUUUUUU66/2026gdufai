@@ -5,6 +5,7 @@ import { useCategories } from '../composables/useCategories';
 import type { BudgetItem } from '../types/contract';
 import { deviceDateKey } from '../utils/datetime';
 import AmountText from '../components/AmountText.vue';
+import BudgetEmailSettings from '../components/BudgetEmailSettings.vue';
 import BudgetForm from '../components/BudgetForm.vue';
 import EmptyState from '../components/EmptyState.vue';
 import LevelBadge from '../components/LevelBadge.vue';
@@ -115,6 +116,7 @@ onMounted(() => { void loadCategories(); void loadBudgets(); });
       </div>
     </div>
 
+    <BudgetEmailSettings />
     <p v-if="actionError" class="alert-error" role="alert">{{ actionError }}</p>
     <EmptyState v-if="!month" title="请选择月份" hint="选定月份后可查看或设置预算" />
     <LoadingSkeleton v-else-if="loading" :rows="3" />
