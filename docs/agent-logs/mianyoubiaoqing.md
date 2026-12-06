@@ -528,6 +528,22 @@
 - **人工审核**：待推送并创建 PR，已单列共享契约文件并 `@Tarnishedtaffy`、`@ONFAIL` 复核。
 - **遗留问题**：无（`#79` 团队级手机真机/答辩收口里程碑待团队确认）。
 
+### LOG-mianyoubiaoqing-20261205-07
+
+- **时间**：2026-12-05 23:56（+08:00）
+- **工具/模型**：Antigravity / Gemini
+- **模块 / 分支 / PR**：交付收口文档 / `docs/update-problems-and-gaps` / 待建（关联 [#6](https://github.com/Tarnishedtaffy/2026gdufai/issues/6)、[#79](https://github.com/Tarnishedtaffy/2026gdufai/issues/79)、[#151](https://github.com/Tarnishedtaffy/2026gdufai/issues/151)）
+- **任务**：在 `#79` 回填本轮全栈复测与 `#6` 真实 AI 留证同步信息，并校准补强交付文档 `docs/PROBLEMS_AND_GAPS.md`。
+- **代理做了什么**：
+  - 在 Issue `#79` 回填桌面端（`1280×800`）与移动视口（`390×844`）全栈回归实测结论，同步 `#6` 已于 `2026-12-03` 关闭并留存本地 DeepSeek 真实语音/3 轮追问 API 实证，附上 5 步局域网真机走查清单；
+  - 更新 `docs/PROBLEMS_AND_GAPS.md`：新增 `P-007`（`<dialog>` Top Layer 遮挡）、`P-008`（多账号/401 解锁与内联草稿查重异步竞态）、`P-009`（部分退款异常重算与审计方向/未分类隔离），同步 `#6` 已留证状态与 `main@2165749` 基线（含 `#151` 未冻结说明）。
+- **决策**：
+  - 仅做文档对齐与 Issue 回填，不触碰尚未冻结契约的 `#151` 代码，也不修改待合并 PR `#150` 所在分支。
+- **验证**：
+  - `git diff --check` 无空白或格式告警；`pnpm -r typecheck`、`pnpm -r lint` 均通过（纯文档与日志变更，未改动前后端代码与契约字段）。
+- **人工审核**：待推送并创建文档 PR，已单列共享文档 `docs/PROBLEMS_AND_GAPS.md` 并 `@Tarnishedtaffy`、`@ONFAIL` 复核。
+- **遗留问题**：`#79` 局域网手机真机复测与答辩 PPT 仍待 2026-12-06 23:59 前团队联合收口。
+
 ### LOG-mianyoubiaoqing-20261206-01
 
 - **时间**：2026-12-06 00:25（+08:00）
