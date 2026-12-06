@@ -23,7 +23,7 @@ onMounted(() => {
   }
 });
 
-const onSend = (preset?: string) => { void chat.send(preset); };
+const onSend = (preset?: string) => { void chat.sendQuery(preset); }; // 首页固定走查账，避免悬浮窗共享的 capture 模式影响首页
 const onSendAttachment = (file: File, caption: string) => { void chat.sendAttachment(file, caption); };
 </script>
 
@@ -53,10 +53,6 @@ const onSendAttachment = (file: File, caption: string) => { void chat.sendAttach
           <span class="model-pill">其喵 AI · {{ chat.isMock ? '演示工作台' : '智能记账对话' }}</span>
         </div>
         <div class="stage-right">
-          <div v-if="!chat.isMock" class="mode-switch" role="radiogroup" aria-label="对话模式">
-            <button type="button" :class="{ 'is-active': chat.mode.value === 'query' }" @click="chat.mode.value = 'query'">查账对话</button>
-            <button type="button" :class="{ 'is-active': chat.mode.value === 'capture' }" @click="chat.mode.value = 'capture'">识别记账</button>
-          </div>
           <button type="button" class="top-btn" @click="auth.openLogin()">{{ auth.authenticated.value ? auth.displayName.value : '登录' }}</button>
         </div>
       </header>
@@ -93,9 +89,6 @@ const onSendAttachment = (file: File, caption: string) => { void chat.sendAttach
 .stage-left, .stage-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .model-pill { padding: 6px 12px; border-radius: var(--radius-pill); background: rgba(13, 10, 28, 0.56); border: var(--border-width) solid rgba(244, 242, 255, 0.12); color: var(--cosmos-lunar); font-size: var(--text-xs); font-weight: 600; backdrop-filter: blur(12px); }
 .top-btn { min-height: 36px; padding: 6px 12px; border-radius: var(--radius-pill); border: var(--border-width) solid rgba(244, 242, 255, 0.16); background: rgba(13, 10, 28, 0.68); color: var(--cosmos-lunar); font: inherit; font-size: var(--text-xs); cursor: pointer; }
-.mode-switch { display: inline-flex; padding: 2px; border-radius: var(--radius-pill); background: rgba(13, 10, 28, 0.68); border: var(--border-width) solid var(--color-border); }
-.mode-switch button { border: 0; padding: 5px 10px; border-radius: var(--radius-pill); background: transparent; color: var(--cosmos-slate); font: inherit; font-size: 11px; cursor: pointer; }
-.mode-switch button.is-active { background: rgba(165, 180, 252, 0.22); color: var(--cosmos-lunar); font-weight: 600; }
 .welcome-center { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: var(--space-4); text-align: center; }
 .welcome-title { margin: 0; font-family: var(--font-display); font-size: clamp(26px, 3vw + 12px, 40px); font-weight: 600; letter-spacing: -0.02em; color: var(--cosmos-lunar); text-shadow: 0 0 36px rgba(165, 180, 252, 0.25); }
 .welcome-sub { margin: 0; font-size: var(--text-sm); color: var(--cosmos-slate); }

@@ -5,10 +5,11 @@ import { defineComponent, h, nextTick, provide } from 'vue';
 import type { CaptureDraft } from '@gduf/capture-flow';
 import { getCategories, getStats, listTransactions } from './src/api/index';
 import { sendAssistantChat } from './src/api/assistant';
+import { recognize } from './src/api/capture';
 import { MOCK_CATEGORIES } from './src/mock/data';
 import { mockGetStats } from './src/mock/stats';
 import HomeView from './src/views/HomeView.vue';
-import { buildChatHistory, clampChatContent, mergeCaptionIntoDrafts } from './src/composables/useAssistantChat';
+import { assistantChatKey, buildChatHistory, clampChatContent, createAssistantChat, mergeCaptionIntoDrafts } from './src/composables/useAssistantChat';
 import { allNodes, dispatch, findNode, mountUi, visibleText } from './test-support/app-renderer';
 
 vi.mock('./src/api/index', async importOriginal => ({
@@ -21,6 +22,12 @@ vi.mock('./src/api/index', async importOriginal => ({
 vi.mock('./src/api/assistant', async importOriginal => ({
   ...(await importOriginal<typeof import('./src/api/assistant')>()),
   sendAssistantChat: vi.fn(),
+}));
+
+vi.mock('./src/api/capture', async importOriginal => ({
+  ...(await importOriginal<typeof import('./src/api/capture')>()),
+  recognize: vi.fn(),
+  uploadCaptureFile: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -149,8 +156,8 @@ it('真实模式（VITE_USE_MOCK=false）走 sendAssistantChat 多轮自由对�
   try {
     const captureModeBtn = allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).trim() === '识别记账');
     const queryModeBtn = allNodes(mounted.root).find(n => n.kind === 'button' && visibleText(n).trim() === '查账对话');
-    expect(captureModeBtn).toBeDefined();
-    expect(queryModeBtn).toBeDefined();
+    expect(captureModeBtn).toBeUndefined();
+    expect(queryModeBtn).toBeUndefined();
 
     const input = findNode(mounted.root, 'home-assistant-input');
     const form = allNodes(mounted.root).find(node => node.kind === 'form')!;
@@ -214,5 +221,34 @@ it('HomeView、AssistantCard 与 api/assistant 满足 <= 185 行及静态安全�
     expect(code.split('\n').length, rel).toBeLessThanOrEqual(185);
     expect(code, rel).not.toContain('fetch(');
     expect(code, rel).not.toContain('v-html');
+  }
+});
+
+it('首页共享会话处于 capture 时，发送仍走查账而不是识别记账', async () => {
+  vi.stubEnv('VITE_USE_MOCK', 'false');
+  vi.mocked(sendAssistantChat).mockResolvedValue({ reply: '本月支出 ¥100.00', usedTools: [] });
+  const chat = createAssistantChat(vi.fn());
+  chat.mode.value = 'capture';
+  const Harness = defineComponent({
+    setup() {
+      provide('openAccessPanel', vi.fn());
+      provide(assistantChatKey, chat);
+      return () => h(HomeView);
+    },
+  });
+  const mounted = mountUi(Harness, {});
+  try {
+    const input = findNode(mounted.root, 'home-assistant-input');
+    const form = allNodes(mounted.root).find(node => node.kind === 'form')!;
+    await dispatch(input, 'input', '本月花了多少？');
+    await dispatch(form, 'submit');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await nextTick();
+
+    expect(sendAssistantChat).toHaveBeenCalledTimes(1);
+    expect(recognize).not.toHaveBeenCalled();
+    expect(visibleText(mounted.root)).toContain('本月支出');
+  } finally {
+    mounted.unmount();
   }
 });
