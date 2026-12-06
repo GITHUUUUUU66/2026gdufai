@@ -7,8 +7,6 @@ import ChatSidebar from './src/components/chat/ChatSidebar.vue';
 import { allNodes, dispatch, findNode, mountApp, mountUi } from './test-support/app-renderer';
 
 beforeEach(() => {
-  vi.stubGlobal('Document', class {});
-  vi.stubGlobal('ShadowRoot', class {});
   vi.stubGlobal('document', { activeElement: null, hidden: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
 });
 
