@@ -27,7 +27,7 @@ export function buildTextExtractionPrompts(input: TextPromptInput): {
     '4. direction：仅允许 "expense"（支出）、"income"（收入）或 null。语义不明、转账/借贷/退款/还款等易混表述不确定时传 null，不要猜测。',
     '5. occurredAt：ISO-8601 格式且必须带 +08:00 时区（例：2026-11-19T12:00:00+08:00）。仅当文本明确提到日期或相对日期（如「今天」「昨天」「前天」「11月14日」）时，结合 referenceTime 换算真实日历日期；有明确日期但无具体时刻时使用 T12:00:00+08:00。若文本完全未提及任何日期或时间，必须填 null，严禁自动填成 referenceTime！',
     '6. confidence：0 到 1 之间的小数，仅表示字段抽取把握，不确定可填 null。',
-    '7. rawText：尽量保留用户原句或对应分句，完整保留「退款」「退货」「退差价」「还款」「还贷」等关键词。',
+    '7. rawText：尽量保留用户原句或对应分句，完整保留「退款」「退货」「退差价」「还款」「还贷」等关键词，输出纯文本，不要添加 Markdown 标记。',
     '8. 严禁输出 userId、batchId、recordId、idempotencyKey、originalTransactionId、category、categoryId、sentAt、chatAt。'
   ].join('\n');
 

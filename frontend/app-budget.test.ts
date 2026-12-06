@@ -243,7 +243,7 @@ it('BudgetView 使用 dialog 弹窗控制表单显隐，且 BudgetForm 支持 80
     await dispatch(monthInput, 'change');
     await settle();
     const dialog = allNodes(mounted.root).find(node => node.kind === 'dialog')!;
-    expect(dialog.props.open).toBe(false);
+    expect(Boolean(dialog.props.open)).toBe(false);
     expect(visibleText(mounted.root)).toContain('预算：');
     expect(visibleText(mounted.root)).not.toContain('限额：');
 

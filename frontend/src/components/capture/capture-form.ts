@@ -111,3 +111,16 @@ export function draftFromRecord(record: CaptureDraft): CaptureDraft {
     sourceRef: record.sourceRef,
   };
 }
+
+/** 仅填部分辅助字段而金额留空走解析后，将用户手工指定字段回填进草稿。 */
+export function applyManualCaptureOverrides(
+  drafts: CaptureDraft[],
+  overrides: { merchant: string | null; direction: CaptureDraft['direction']; occurredAt: string | null },
+): CaptureDraft[] {
+  return drafts.map(draft => ({
+    ...draft,
+    merchant: overrides.merchant ?? draft.merchant,
+    direction: overrides.direction ?? draft.direction,
+    occurredAt: overrides.occurredAt ?? draft.occurredAt,
+  }));
+}

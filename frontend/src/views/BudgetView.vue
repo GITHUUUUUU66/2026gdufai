@@ -14,9 +14,10 @@ const openAccessPanel = inject<() => void>('openAccessPanel', () => {});
 const { categories, loadCategories } = useCategories();
 const month = ref(deviceDateKey().slice(0, 7));
 const budgets = ref<BudgetItem[]>([]);
+type DialogEl = HTMLDialogElement & { showModal?: () => void; close?: () => void; props?: { open?: unknown } };
 const editing = ref<BudgetItem | null>(null);
-const dialogOpen = ref(false);
-const formDialog = ref<(HTMLDialogElement & { showModal?: () => void; close?: () => void }) | null>(null);
+const formDialog = ref<DialogEl | null>(null);
+const isDialogOpen = (el: DialogEl) => Boolean(el.open || el.props?.open);
 const loading = ref(false);
 const error = ref<string | null>(null);
 const actionError = ref<string | null>(null);
@@ -35,18 +36,20 @@ function usagePercent(budget: BudgetItem): number {
 }
 
 function openDialog(): void {
-  dialogOpen.value = true;
-  if (typeof formDialog.value?.showModal === 'function' && !formDialog.value.open) {
-    try { formDialog.value.showModal(); } catch { /* TestNode/旧浏览器回退 :open */ }
-  }
+  const el = formDialog.value;
+  if (!el || isDialogOpen(el)) return;
+  if (typeof el.showModal === 'function') {
+    try { el.showModal(); } catch { el.setAttribute?.('open', ''); }
+  } else { el.setAttribute?.('open', ''); }
 }
 
 function closeDialog(): void {
-  dialogOpen.value = false;
   editing.value = null;
-  if (typeof formDialog.value?.close === 'function' && formDialog.value.open) {
-    try { formDialog.value.close(); } catch { /* noop */ }
-  }
+  const el = formDialog.value;
+  if (!el || !isDialogOpen(el)) return;
+  if (typeof el.close === 'function') {
+    try { el.close(); } catch { el.removeAttribute?.('open'); }
+  } else { el.removeAttribute?.('open'); }
 }
 
 watch(month, () => {
@@ -157,7 +160,7 @@ onMounted(() => { void loadCategories(); void loadBudgets(); });
       </article>
     </div>
 
-    <dialog ref="formDialog" class="budget-dialog" :class="{ 'is-open': dialogOpen }" :open="dialogOpen" role="dialog" aria-modal="true" aria-labelledby="budget-dialog-title" @close="closeDialog">
+    <dialog ref="formDialog" class="budget-dialog" role="dialog" aria-modal="true" aria-labelledby="budget-dialog-title" @close="closeDialog">
       <BudgetForm v-if="month" :key="month" :month="month" :categories="categories" :editing="editing" @saved="onSaved" @cancel="closeDialog" />
     </dialog>
   </section>
@@ -184,7 +187,7 @@ onMounted(() => { void loadCategories(); void loadBudgets(); });
 .btn { min-height: var(--size-touch); padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); font: inherit; font-size: var(--text-sm); cursor: pointer; }
 .btn-primary { background: var(--color-primary); color: var(--color-primary-contrast); border-color: var(--color-primary); font-weight: 600; }
 .btn-danger { color: var(--color-danger); border-color: var(--color-danger); }
-.budget-dialog { box-sizing: border-box; width: min(92vw, 34rem); padding: var(--space-5); border: var(--border-width) solid rgba(165, 180, 252, 0.24); border-radius: var(--radius-xl); background: var(--color-modal-bg); backdrop-filter: blur(20px); color: var(--color-text); box-shadow: var(--shadow-md); }
+.budget-dialog { margin: auto; box-sizing: border-box; width: min(92vw, 34rem); max-height: calc(100dvh - 2rem); overflow-y: auto; padding: var(--space-5); border: var(--border-width) solid rgba(165, 180, 252, 0.24); border-radius: var(--radius-xl); background: var(--color-modal-bg); backdrop-filter: blur(20px); color: var(--color-text); box-shadow: var(--shadow-md); }
 .budget-dialog:not([open]) { display: none; }
 .budget-dialog::backdrop { background: var(--color-modal-backdrop); }
 @media (max-width: 767px) { .grid { grid-template-columns: 1fr; } }

@@ -189,6 +189,20 @@ export function normalizeAmount(value: unknown): number | null {
   return cents / 100;
 }
 
+/** 剥离模型字段中误带的行内/标题 Markdown 符号，保持纯文本展示。 */
+export function stripInlineMarkdown(value: string): string {
+  const stripped = value
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/^\s{0,3}#{1,6}\s+/, '').replace(/^\s*>\s?/, ''))
+    .join('\n')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/__([^_\n]+)__/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .trim();
+  return stripped || value.trim();
+}
+
 /** 规范化商户名称，禁止把占位词当成真实商户。 */
 export function normalizeMerchant(value: unknown): string | null {
   if (value === undefined || value === null) {
@@ -197,7 +211,7 @@ export function normalizeMerchant(value: unknown): string | null {
   if (typeof value !== 'string') {
     throw new Error('merchant 必须是字符串或 null。');
   }
-  const trimmed = value.trim();
+  const trimmed = stripInlineMarkdown(value);
   if (trimmed === '' || UNKNOWN_MERCHANT_PLACEHOLDERS.has(trimmed.toLowerCase())) {
     return null;
   }

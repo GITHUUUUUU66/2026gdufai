@@ -10,6 +10,7 @@ import {
   normalizeOccurredAt,
   normalizeReferenceTime,
   parseJsonPayload,
+  stripInlineMarkdown,
   validatePendingFeedbackHints
 } from './normalizers.ts';
 import type { CaptureDraft, CaptureDraftPatch, CaptureModality } from './types.ts';
@@ -43,9 +44,10 @@ function buildDraftFromModelRecord(
   if (!isPlainObject(item)) {
     throw new Error('records 元素必须是对象。');
   }
-  let rawText = typeof item.rawText === 'string' ? item.rawText.trim() : '';
+  const rawInput = typeof item.rawText === 'string' ? item.rawText.trim() : '';
+  let rawText = rawInput ? stripInlineMarkdown(rawInput) : '';
   if (rawText === '' && allowFallbackRawText && context.fallbackRawText) {
-    rawText = context.fallbackRawText.trim();
+    rawText = stripInlineMarkdown(context.fallbackRawText);
   }
   if (rawText === '') {
     throw new Error('每条抽取草稿都必须包含非空 rawText。');

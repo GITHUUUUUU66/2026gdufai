@@ -27,7 +27,7 @@ export function buildReceiptExtractionPrompts(input: ReceiptPromptInput): {
     '5. merchant 提取店名/收款方，看不清填 null（不填「未知」）。',
     '6. occurredAt 提取票面消费时间（带 +08:00 偏移）；票面只有日期无时刻时使用 T12:00:00+08:00；票面无日期时必须填 null，不要抄写 referenceTime。',
     '7. direction 消费小票通常为 "expense"，退款凭据或不确定时可设为 null。',
-    '8. rawText 简明保留小票关键摘要（商户、核心商品或「退款」等关键表达），严禁在任何字段内输出 base64、userId、originalTransactionId。'
+    '8. rawText 简明保留小票关键摘要（商户、核心商品或「退款」等关键表达）；rawText 与 merchant 必须输出纯文本，严禁包含 Markdown 语法（如 **、#、表格竖线或代码块），也严禁输出 base64、userId、originalTransactionId。'
   ].join('\n');
 
   const userPrompt = [

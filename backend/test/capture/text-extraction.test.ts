@@ -318,4 +318,33 @@ describe('M1 第一阶段：文字记账抽取', () => {
     expect(outcome.drafts[0]!.occurredAt).toBe('2026-11-19T09:12:34.567+08:00');
     expect(outcome.drafts[1]!.occurredAt).toBe('2026-11-19T09:12:34.567+08:00');
   });
+
+  it('自动剥离模型误输出的标题与行内 Markdown 符号，且不损伤金额和日期', async () => {
+    const extractor = createCaptureExtractor({
+      uploadDir: './uploads',
+      provider: createStubProvider(async () =>
+        JSON.stringify({
+          records: [
+            {
+              amount: 26.5,
+              merchant: '**清河茶饮店**',
+              occurredAt: '2026-11-19T12:00:00+08:00',
+              direction: 'expense',
+              confidence: 0.91,
+              rawText: '### 小票明细\n**清河茶饮店** `招牌奶茶` 26.50 元 2026-11-19'
+            }
+          ]
+        })
+      )
+    });
+
+    const outcome = await extractor.extractFromText({
+      rawText: '清河茶饮店 26.50 元',
+      referenceTime: REFERENCE_TIME
+    });
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.drafts[0]!.merchant).toBe('清河茶饮店');
+    expect(outcome.drafts[0]!.rawText).toBe('小票明细\n清河茶饮店 招牌奶茶 26.50 元 2026-11-19');
+  });
 });
